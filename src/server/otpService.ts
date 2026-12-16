@@ -16,7 +16,26 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
-const OTP_SECRET = process.env.OTP_SECRET || 'giglink-v1-otp-secret-salt-2026-auth';
+const OTP_SECRET = (() => {
+  const configuredSecret = process.env.OTP_SECRET?.trim();
+
+  if (configuredSecret) {
+    if (Buffer.byteLength(configuredSecret, 'utf8') < 32) {
+      throw new Error('OTP_SECRET must contain at least 32 bytes.');
+    }
+    return configuredSecret;
+  }
+
+  // Never ship a predictable OTP HMAC key. Production must provide a stable,
+  // high-entropy secret through the deployment secret manager.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('OTP_SECRET is required in production and must contain at least 32 bytes.');
+  }
+
+  // Isolated development/test key: do not use for production or persisted OTPs
+  // across restarts. Configure OTP_SECRET locally for stable multi-process tests.
+  return crypto.randomBytes(32).toString('hex');
+})();
 const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const MAX_ATTEMPTS = 5;
