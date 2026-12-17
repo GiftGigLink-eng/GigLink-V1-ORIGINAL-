@@ -42,7 +42,9 @@ let app: FirebaseApp;
 let authInstance: Auth;
 let dbInstance: Firestore;
 
-const useStagingFirebase = import.meta.env.VITE_GIGLINK_FIREBASE_TARGET === 'staging';
+// Vite supplies import.meta.env in browser builds; Node-based tests may not.
+const viteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
+const useStagingFirebase = viteEnv?.VITE_GIGLINK_FIREBASE_TARGET === 'staging';
 
 function requiredStagingValue(name: string, value: string | undefined): string {
   if (!value?.trim()) {
@@ -54,12 +56,12 @@ function requiredStagingValue(name: string, value: string | undefined): string {
 // Production remains the default. Staging is selected only by an explicit build-time flag.
 const config = useStagingFirebase
   ? {
-      apiKey: requiredStagingValue('VITE_FIREBASE_API_KEY', import.meta.env.VITE_FIREBASE_API_KEY),
-      authDomain: requiredStagingValue('VITE_FIREBASE_AUTH_DOMAIN', import.meta.env.VITE_FIREBASE_AUTH_DOMAIN),
-      projectId: requiredStagingValue('VITE_FIREBASE_PROJECT_ID', import.meta.env.VITE_FIREBASE_PROJECT_ID),
-      storageBucket: requiredStagingValue('VITE_FIREBASE_STORAGE_BUCKET', import.meta.env.VITE_FIREBASE_STORAGE_BUCKET),
-      messagingSenderId: requiredStagingValue('VITE_FIREBASE_MESSAGING_SENDER_ID', import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID),
-      appId: requiredStagingValue('VITE_FIREBASE_APP_ID', import.meta.env.VITE_FIREBASE_APP_ID),
+      apiKey: requiredStagingValue('VITE_FIREBASE_API_KEY', viteEnv?.VITE_FIREBASE_API_KEY),
+      authDomain: requiredStagingValue('VITE_FIREBASE_AUTH_DOMAIN', viteEnv?.VITE_FIREBASE_AUTH_DOMAIN),
+      projectId: requiredStagingValue('VITE_FIREBASE_PROJECT_ID', viteEnv?.VITE_FIREBASE_PROJECT_ID),
+      storageBucket: requiredStagingValue('VITE_FIREBASE_STORAGE_BUCKET', viteEnv?.VITE_FIREBASE_STORAGE_BUCKET),
+      messagingSenderId: requiredStagingValue('VITE_FIREBASE_MESSAGING_SENDER_ID', viteEnv?.VITE_FIREBASE_MESSAGING_SENDER_ID),
+      appId: requiredStagingValue('VITE_FIREBASE_APP_ID', viteEnv?.VITE_FIREBASE_APP_ID),
       firestoreDatabaseId: '(default)',
     }
   : firebaseConfig;
