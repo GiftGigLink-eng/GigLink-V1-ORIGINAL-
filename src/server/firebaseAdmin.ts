@@ -14,7 +14,26 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { getAuth, Auth } from 'firebase-admin/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const STAGING_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
+
 export function getTargetProjectId(): string {
+  const target = process.env.GIGLINK_FIREBASE_TARGET;
+  if (target && target !== 'production' && target !== 'staging') {
+    throw new Error('GIGLINK_FIREBASE_TARGET must be either production or staging.');
+  }
+
+  if (target === 'staging') {
+    const configuredProject = process.env.GIGLINK_FIREBASE_PROJECT_ID || STAGING_FIREBASE_PROJECT_ID;
+    if (configuredProject !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: configured project does not match the approved GigLink staging project.');
+    }
+    if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: GCLOUD_PROJECT does not match the staging project.');
+    }
+    return STAGING_FIREBASE_PROJECT_ID;
+  }
+
+  // Preserve the existing production behavior unless staging is explicitly selected.
   return process.env.GCLOUD_PROJECT || firebaseConfig.projectId || 'giglink-bf27b';
 }
 
