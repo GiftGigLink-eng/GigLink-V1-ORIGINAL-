@@ -81,6 +81,9 @@ if (!getApps().length) {
   }
 } else {
   app = getApp();
+  if (app.options.projectId !== config.projectId) {
+    throw new Error('Firebase client refused: initialized app project does not match the selected Firebase target.');
+  }
   try {
     authInstance = getAuth(app);
   } catch {
