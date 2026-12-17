@@ -162,6 +162,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             const detailUrl = readOnly && profileUid
               ? `/p/${profileUid}/project/${project.id}`
               : `/profile/project/${project.id}`;
+            const coverImage = project.previewImage || project.mediaUrls?.[0];
 
             return (
               <div
@@ -173,6 +174,24 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700/80'
                 }`}
               >
+                {coverImage && (
+                  <Link
+                    to={detailUrl}
+                    aria-label={`View ${project.title} portfolio images`}
+                    className="block -mx-5 -mt-5 mb-1 overflow-hidden rounded-t-2xl bg-slate-100 dark:bg-slate-800 aspect-[16/9]"
+                  >
+                    <img
+                      src={coverImage}
+                      alt={`${project.title} project preview`}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.02]"
+                      onError={(event) => {
+                        event.currentTarget.closest('a')?.classList.add('hidden');
+                      }}
+                    />
+                  </Link>
+                )}
                 <div className="space-y-3">
                   {/* Card Header: Title, Featured Pill, Verification Badge */}
                   <div className="flex items-start justify-between gap-3">
