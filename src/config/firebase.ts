@@ -42,7 +42,31 @@ let app: FirebaseApp;
 let authInstance: Auth;
 let dbInstance: Firestore;
 
-const config = firebaseConfig;
+const useStagingFirebase = import.meta.env.VITE_GIGLINK_FIREBASE_TARGET === 'staging';
+
+function requiredStagingValue(name: string, value: string | undefined): string {
+  if (!value?.trim()) {
+    throw new Error(`Missing required staging Firebase setting: ${name}`);
+  }
+  return value.trim();
+}
+
+// Production remains the default. Staging is selected only by an explicit build-time flag.
+const config = useStagingFirebase
+  ? {
+      apiKey: requiredStagingValue('VITE_FIREBASE_API_KEY', import.meta.env.VITE_FIREBASE_API_KEY),
+      authDomain: requiredStagingValue('VITE_FIREBASE_AUTH_DOMAIN', import.meta.env.VITE_FIREBASE_AUTH_DOMAIN),
+      projectId: requiredStagingValue('VITE_FIREBASE_PROJECT_ID', import.meta.env.VITE_FIREBASE_PROJECT_ID),
+      storageBucket: requiredStagingValue('VITE_FIREBASE_STORAGE_BUCKET', import.meta.env.VITE_FIREBASE_STORAGE_BUCKET),
+      messagingSenderId: requiredStagingValue('VITE_FIREBASE_MESSAGING_SENDER_ID', import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID),
+      appId: requiredStagingValue('VITE_FIREBASE_APP_ID', import.meta.env.VITE_FIREBASE_APP_ID),
+      firestoreDatabaseId: '(default)',
+    }
+  : firebaseConfig;
+
+if (useStagingFirebase && config.projectId !== 'giglink-staging-44148') {
+  throw new Error('Staging build refused: VITE_FIREBASE_PROJECT_ID must identify the approved GigLink staging project.');
+}
 
 if (!getApps().length) {
   app = initializeApp(config);
