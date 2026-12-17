@@ -41,6 +41,11 @@ export const ProjectDetailPage: React.FC = () => {
   const [notFound, setNotFound] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [creatorImageError, setCreatorImageError] = useState(false);
+
+  useEffect(() => {
+    setCreatorImageError(false);
+  }, [publicOwner?.photoURL, unifiedProfile?.photoURL]);
 
   // Lightbox State
   const [showLightbox, setShowLightbox] = useState(false);
@@ -472,12 +477,23 @@ export const ProjectDetailPage: React.FC = () => {
               Creator Identity
             </h2>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold text-sm">
-                {(isOwnerMode
-                  ? unifiedProfile?.displayName
-                  : publicOwner?.displayName
-                )?.charAt(0) || 'U'}
-              </div>
+              {((isOwnerMode ? unifiedProfile?.photoURL : publicOwner?.photoURL) && !creatorImageError) ? (
+                <img
+                  src={isOwnerMode ? unifiedProfile?.photoURL : publicOwner?.photoURL}
+                  alt={isOwnerMode ? unifiedProfile?.displayName || 'Creator' : publicOwner?.displayName || 'Creator'}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setCreatorImageError(true)}
+                  className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-950 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold text-sm shrink-0">
+                  {(isOwnerMode
+                    ? unifiedProfile?.displayName
+                    : publicOwner?.displayName
+                  )?.charAt(0) || 'U'}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
                   {isOwnerMode ? unifiedProfile?.displayName : publicOwner?.displayName}
