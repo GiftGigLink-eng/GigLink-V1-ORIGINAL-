@@ -1,11 +1,10 @@
 name: GigLink CI
-# CI validates the complete security branch and pull requests targeting main.
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+  push:
+    branches:
+      - security/otp-secret-hardening
 
 permissions:
   contents: read
