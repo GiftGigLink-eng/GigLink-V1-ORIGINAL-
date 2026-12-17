@@ -1,4 +1,5 @@
 name: GigLink CI
+# CI validates the complete security branch and pull requests targeting main.
 
 on:
   workflow_dispatch:
