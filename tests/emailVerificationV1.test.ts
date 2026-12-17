@@ -18,6 +18,7 @@ import assert from 'node:assert';
 import { calculateTrustScore } from '../src/lib/trustScore';
 import { getUnifiedProfileData } from '../src/lib/profileService';
 import { UserProfile, TrustPassport } from '../src/types';
+import { OtpManager } from '../src/server/otpService';
 
 test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Security Invariants', async (t) => {
 
@@ -328,5 +329,22 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     );
     assert.strictEqual(unifiedWithKYC.identityVerified, true);
     assert.ok(unifiedWithKYC.trustScore >= 40);
+  });
+
+  await t.test('8. Legacy numeric OTP service is disabled and fails closed', () => {
+    const manager = new OtpManager();
+    const sendResult = manager.sendOtp({
+      userId: 'legacy-user',
+      email: 'legacy@giglink.test',
+      forceBypassCooldown: true,
+    });
+    assert.strictEqual(sendResult.success, false, 'Legacy send must never issue a custom numeric code');
+    assert.strictEqual(sendResult.devCode, undefined, 'Legacy service must never expose a development code');
+    assert.strictEqual(sendResult.cooldownRemaining, 0, 'Disabled service must not imply a working OTP cooldown');
+
+    const verifyResult = manager.verifyOtp('legacy-user', 'legacy@giglink.test', '123456');
+    assert.strictEqual(verifyResult.success, false, 'Numeric OTP must never verify Firebase email ownership');
+    assert.strictEqual(verifyResult.oobCode, undefined, 'Numeric OTP must never produce or return an action code');
+    assert.throws(() => manager.generateSecureOtp(), /disabled/i, 'Legacy OTP generation must be disabled');
   });
 });
