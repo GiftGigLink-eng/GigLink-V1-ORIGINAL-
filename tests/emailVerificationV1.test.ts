@@ -1,5 +1,9 @@
 /**
- * Master Test Suite for Email Verification & Authentication Architecture (V1)
+ * Unit tests for email-verification invariants and the disabled legacy OTP service.
+ *
+ * IMPORTANT: The first four tests below are local simulations/demonstrations only.
+ * They do not call Firebase Auth, the Express endpoint, or a staging project.
+ * A real Firebase action-link integration test remains a separate release gate.
  *
  * Invariants & Architecture Tested:
  * 1. Official Firebase Auth Native Verification Lifecycle:
@@ -22,7 +26,7 @@ import { OtpManager } from '../src/server/otpService';
 
 test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Security Invariants', async (t) => {
 
-  await t.test('1. Real Firebase Auth native lifecycle: signup -> emailVerified: false -> applyActionCode -> reload -> signout -> signin', async () => {
+  await t.test('1. Simulation only: Firebase-style verification lifecycle state transition', async () => {
     const targetUid = 'user_firebase_lifecycle_001';
     const targetEmail = 'lifecycle.user@giglink.test';
 
@@ -95,7 +99,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     );
   });
 
-  await t.test('2. Cross-device verification: User clicks link on mobile/tab -> Desktop reloadUser() reflects true', async () => {
+  await t.test('2. Simulation only: cross-device verification state refresh', async () => {
     const targetUid = 'user_cross_device_002';
     const targetEmail = 'multidevice@giglink.test';
 
@@ -130,7 +134,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     );
   });
 
-  await t.test('3. Security Boundary: Attacker cannot use their token to verify another user account', async () => {
+  await t.test('3. Demonstration only: identity mismatch is rejected by the modeled policy', async () => {
     const victimUid = 'victim_uid_001';
     const victimEmail = 'victim@secure.test';
 
@@ -154,7 +158,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     assert.strictEqual(legitResult.authorized, true);
   });
 
-  await t.test('4. Invariant: Custom OTP alone does not modify Firebase Auth when Admin SDK is unprivileged', () => {
+  await t.test('4. Demonstration only: a local OTP match does not mutate modeled Firebase state', () => {
     // Audit demonstration: Firebase Auth is only updated by official action link or authorized Admin SDK
     const mockAuthBackend = { emailVerified: false };
     
@@ -346,5 +350,18 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     assert.strictEqual(verifyResult.success, false, 'Numeric OTP must never verify Firebase email ownership');
     assert.strictEqual(verifyResult.oobCode, undefined, 'Numeric OTP must never produce or return an action code');
     assert.throws(() => manager.generateSecureOtp(), /disabled/i, 'Legacy OTP generation must be disabled');
+    assert.throws(() => manager.hashOtp('123456'), /disabled/i, 'Legacy OTP hashing must be disabled');
+    assert.strictEqual(manager.getActiveCount(), 0, 'Disabled service must retain no active OTP sessions');
+    manager.clearAll();
+    assert.strictEqual(manager.getActiveCount(), 0, 'Clearing the disabled service must leave no OTP state');
+  });
+
+  await t.test('9. Disabled legacy OTP verifier rejects every submitted value', () => {
+    const manager = new OtpManager();
+    for (const submitted of ['', '000000', '123456', '999999', 'not-a-code']) {
+      const result = manager.verifyOtp('any-user', 'anyone@example.test', submitted);
+      assert.strictEqual(result.success, false, `Submitted value ${JSON.stringify(submitted)} must never verify`);
+      assert.strictEqual(result.code, 'NOT_FOUND');
+    }
   });
 });
