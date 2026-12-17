@@ -23,6 +23,7 @@ import { calculateTrustScore } from '../src/lib/trustScore';
 import { getUnifiedProfileData } from '../src/lib/profileService';
 import { UserProfile, TrustPassport } from '../src/types';
 import { OtpManager } from '../src/server/otpService';
+import { getTargetProjectId } from '../src/server/firebaseAdmin';
 
 test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Security Invariants', async (t) => {
 
@@ -364,4 +365,41 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
       assert.strictEqual(result.code, 'NOT_FOUND');
     }
   });
+});
+
+
+test('Firebase project selection: production default and explicit staging isolation', () => {
+  const keys = ['GIGLINK_FIREBASE_TARGET', 'GIGLINK_FIREBASE_PROJECT_ID', 'GCLOUD_PROJECT'] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]])) as Record<string, string | undefined>;
+
+  try {
+    delete process.env.GIGLINK_FIREBASE_TARGET;
+    delete process.env.GIGLINK_FIREBASE_PROJECT_ID;
+    delete process.env.GCLOUD_PROJECT;
+    assert.strictEqual(getTargetProjectId(), 'giglink-bf27b', 'Unconfigured runtime must retain the production project');
+
+    process.env.GIGLINK_FIREBASE_TARGET = 'staging';
+    process.env.GIGLINK_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
+    process.env.GCLOUD_PROJECT = 'giglink-staging-44148';
+    assert.strictEqual(getTargetProjectId(), 'giglink-staging-44148', 'Explicit staging configuration must target staging');
+
+    process.env.GCLOUD_PROJECT = 'giglink-bf27b';
+    assert.throws(
+      () => getTargetProjectId(),
+      /does not match the staging project/i,
+      'Staging must fail closed when the runtime project conflicts'
+    );
+
+    process.env.GIGLINK_FIREBASE_TARGET = 'unexpected';
+    assert.throws(
+      () => getTargetProjectId(),
+      /must be either production or staging/i,
+      'Unknown project targets must fail closed'
+    );
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key]!;
+    }
+  }
 });
