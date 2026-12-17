@@ -85,7 +85,11 @@ async function startServer() {
   }
 
   const app = express();
-  const PORT = 3000;
+  const configuredPort = process.env.PORT?.trim();
+  const PORT = configuredPort ? Number(configuredPort) : 3000;
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error('PORT must be a valid TCP port between 1 and 65535.');
+  }
 
   // Enforce sandbox payment isolation: block all payment routes fail-closed when sandbox mode is disabled
   app.use('/api/payments', requireActivePaymentMode);
