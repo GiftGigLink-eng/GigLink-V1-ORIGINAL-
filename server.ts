@@ -56,6 +56,22 @@ import { isPaymentSandboxDisabled, requireActivePaymentMode } from './src/server
 export { handleConfirmFunding, validatePaystackProductionKeyGuard, isPaymentSandboxDisabled };
 
 async function startServer() {
+  const firebaseTarget = process.env.GIGLINK_FIREBASE_TARGET || 'production';
+  if (firebaseTarget !== 'production' && firebaseTarget !== 'staging') {
+    throw new Error('GIGLINK_FIREBASE_TARGET must be either production or staging.');
+  }
+  if (firebaseTarget === 'staging') {
+    if (process.env.GIGLINK_FIREBASE_PROJECT_ID !== 'giglink-staging-44148') {
+      throw new Error('Staging server refused: GIGLINK_FIREBASE_PROJECT_ID must match the approved staging project.');
+    }
+    if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== 'giglink-staging-44148') {
+      throw new Error('Staging server refused: GCLOUD_PROJECT must match the staging project.');
+    }
+    if (!process.env.GIGLINK_FIREBASE_API_KEY?.trim()) {
+      throw new Error('Staging server refused: GIGLINK_FIREBASE_API_KEY is required.');
+    }
+  }
+
   // Production security guard: fail-closed if Paystack key configuration is invalid in production.
   // Explicit sandbox mode (GIGLINK_ALLOW_SANDBOX_TEST_KEYS=true) allows container startup with a test key
   // ONLY while placing all payment routes and ledger mutations into a fail-closed disabled state.
@@ -419,7 +435,9 @@ async function startServer() {
         return res.status(401).json({ error: 'Invalid or expired authentication token.' });
       }
 
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
+      const firebaseApiKey = firebaseTarget === 'staging'
+        ? process.env.GIGLINK_FIREBASE_API_KEY?.trim()
+        : (firebaseConfig as any)?.apiKey;
       if (!firebaseApiKey) {
         return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
       }
