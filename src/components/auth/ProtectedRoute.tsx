@@ -54,7 +54,7 @@ export const AuthenticatedRoute: React.FC<RouteProps> = ({ children }) => {
 };
 
 export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, allowedRoles }) => {
-  const { user, profile, loading, activeRole, allowedRoles: userAllowedRoles } = useAuth();
+  const { user, profile, loading, activeRole, allowedRoles: userAllowedRoles, isTokenAdmin } = useAuth();
   const location = useLocation();
 
   if (loading || (user && !profile)) {
@@ -83,7 +83,7 @@ export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, al
     ? normalizeCanonicalPersona(canonicalPersona)
     : null;
   const personaAllowed = (allowedRoles || []).some((role) => {
-    if (role === 'admin') return userAllowedRoles.includes('admin');
+    if (role === 'admin') return isTokenAdmin;
     return normalizedPersona === mapRoleToPersona(role);
   });
 
