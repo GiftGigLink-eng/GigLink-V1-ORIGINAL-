@@ -4,8 +4,6 @@
  */
 import {
   initializeTestEnvironment,
-  RulesTestEnvironment,
-  assertFails,
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
