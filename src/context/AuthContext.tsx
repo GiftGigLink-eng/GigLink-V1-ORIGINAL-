@@ -17,7 +17,7 @@ import {
   applyActionCode,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, getDoc, writeBatch, runTransaction } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -329,102 +329,104 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       }, 15000);
 
-      // Listen to User Profile updates
+      // Listen to User Profile updates. Ensure both private account documents exist
+      // atomically without ever replacing an existing profile or passport.
       unsubUser = onSnapshot(
         userRef,
         async (docSnap) => {
           if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
-          if (docSnap.exists()) {
-            const data = docSnap.data() as UserProfile;
-            setProfile(data);
-            const rawRole = (data.activeRole as string) === 'client' ? 'creator' : data.activeRole;
-            const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
+
+          const now = new Date().toISOString();
+          const newProfile: UserProfile = {
+            uid: currentUser.uid,
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || 'New User',
+            photoURL: currentUser.photoURL || '',
+            activeRole: 'talent',
+            allowedRoles: ['talent', 'creator', 'enterprise'],
+            activePersona: 'learner',
+            availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
+            onboardingCompleted: false,
+            createdAt: now,
+            updatedAt: now,
+          };
+
+          const defaultPassport: TrustPassport = {
+            id: currentUser.uid,
+            userId: currentUser.uid,
+            headline: 'Aspiring Professional on GigLink',
+            bio: 'Building skills, verifying credentials, and creating verifiable proof of capabilities.',
+            location: '',
+            locationVerificationStatus: 'self_declared',
+            identityVerified: false,
+            isPublic: false,
+            skills: [],
+            projects: [],
+            certificates: [],
+            education: [],
+            workHistory: [],
+            reviews: [],
+            metrics: {
+              verificationScore: 0,
+              completedProjectsCount: 0,
+              verifiedSkillsCount: 0,
+              endorsementsCount: 0,
+              activeStreakDays: 1,
+            },
+            updatedAt: now,
+          };
+
+          try {
+            // Transaction reads both documents first, then creates only whichever are missing.
+            // Existing onboarding/profile/passport data is never overwritten by this repair.
+            const effectiveProfile = await runTransaction(db, async (transaction) => {
+              const [userSnapshot, passportSnapshot] = await Promise.all([
+                transaction.get(userRef),
+                transaction.get(passportRef),
+              ]);
+
+              if (!userSnapshot.exists()) transaction.set(userRef, newProfile);
+              if (!passportSnapshot.exists()) transaction.set(passportRef, defaultPassport);
+
+              return userSnapshot.exists()
+                ? (userSnapshot.data() as UserProfile)
+                : newProfile;
+            });
+
+            if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+
+            setProfile(effectiveProfile);
+            const rawRole = (effectiveProfile.activeRole as string) === 'client'
+              ? 'creator'
+              : effectiveProfile.activeRole;
+            const derivedRole = rawRole || mapPersonaToRole(effectiveProfile.activePersona);
             setActiveRole(derivedRole);
-            setActivePersona(data.primaryPersona || data.activePersona || mapRoleToPersona(derivedRole));
+            setActivePersona(
+              effectiveProfile.primaryPersona ||
+              effectiveProfile.activePersona ||
+              mapRoleToPersona(derivedRole)
+            );
+
             if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
             setProfileLoadStatus('ready');
             setProfileLoadError(null);
-          } else {
-            // Initialize default profile for new user - strictly canonical roles only
-            const newProfile: UserProfile = {
-              uid: currentUser.uid,
-              email: currentUser.email || '',
-              displayName: currentUser.displayName || 'New User',
-              photoURL: currentUser.photoURL || '',
-              activeRole: 'talent',
-              allowedRoles: ['talent', 'creator', 'enterprise'],
-              activePersona: 'learner',
-              availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
-              onboardingCompleted: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-
-            const defaultPassport: TrustPassport = {
-              id: currentUser.uid,
-              userId: currentUser.uid,
-              headline: 'Aspiring Professional on GigLink',
-              bio: 'Building skills, verifying credentials, and creating verifiable proof of capabilities.',
-              location: '',
-              locationVerificationStatus: 'self_declared',
-              identityVerified: false,
-              isPublic: false, // Default to private for new users
-              skills: [],
-              projects: [],
-              certificates: [],
-              education: [],
-              workHistory: [],
-              reviews: [],
-              metrics: {
-                verificationScore: 0,
-                completedProjectsCount: 0,
-                verifiedSkillsCount: 0,
-                endorsementsCount: 0,
-                activeStreakDays: 1,
-              },
-              updatedAt: new Date().toISOString(),
-            };
-
-            try {
-              await setDoc(userRef, newProfile);
-              await setDoc(passportRef, defaultPassport);
-              if (auth.currentUser?.uid === currentUser.uid) {
-                if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
-                setProfile(newProfile);
-                setProfileLoadStatus('ready');
-                setProfileLoadError(null);
-              }
-            } catch (err) {
-              if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-                setProfileLoadStatus('error');
-                setProfileLoadError('Your account exists, but its profile could not be initialized. Please retry.');
-                handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`);
-              }
-            }
-          }
-          setLoading(false);
-        },
-        (error) => {
-          // If auth state has changed or user signed out, gracefully ignore stale listener callbacks
-          if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-            const errMsg = error?.message || String(error);
-            if (
-              errMsg.includes('the client is offline') ||
-              errMsg.includes('backend') ||
-              errMsg.includes('closing') ||
-              errMsg.includes('hidden') ||
-              errMsg.includes('Database is closing') ||
-              error?.code === 'unavailable'
-            ) {
-              console.warn(`[AuthContext] Firestore listener offline/reconnecting for users/${currentUser.uid}:`, errMsg);
+            setLoading(false);
+          } catch (err) {
+            if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
               setProfileLoadStatus('error');
-              setProfileLoadError('We could not reach your account profile. Your sign-in is still active. Please retry when your connection is available.');
+              setProfileLoadError('Your account profile or private Passport could not be loaded. Your sign-in is still active. Please retry.');
               if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
               setLoading(false);
-              return;
+              handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid} and trustPassports/${currentUser.uid}`);
             }
+          }
+        },
+        (error) => {
+          if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+            const errMsg = error?.message || String(error);
+            console.warn(`[AuthContext] Firestore profile listener failed for users/${currentUser.uid}:`, errMsg);
             setProfileLoadStatus('error');
-            setProfileLoadError('Your account profile could not be loaded. Please retry.');
+            setProfileLoadError('We could not reach your account profile. Your sign-in is still active. Please retry when your connection is available.');
             if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
             setLoading(false);
             handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
