@@ -291,6 +291,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cleanupListeners();
 
       setUser(currentUser);
+      // Never carry another account's cached profile or Passport into this auth session.
+      setProfile(null);
+      setPassport(null);
       if (!currentUser) {
         setProfile(null);
         setPassport(null);
@@ -311,11 +314,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .then((tokenResult) => {
           const claims = (tokenResult?.claims as any) || {};
           const hasAdminClaim = Boolean(claims.admin === true || claims.role === 'admin');
-          setIsTokenAdmin(hasAdminClaim);
+          if (auth.currentUser?.uid === currentUser.uid) setIsTokenAdmin(hasAdminClaim);
         })
         .catch((err) => {
           console.warn('[AuthContext] Could not inspect ID token claims:', err);
-          setIsTokenAdmin(false);
+          if (auth.currentUser?.uid === currentUser.uid) setIsTokenAdmin(false);
         });
 
       const userRef = doc(db, 'users', currentUser.uid);
