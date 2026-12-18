@@ -38,7 +38,9 @@ function getPrimaryPersonaHomeRoute(
     case 'enterprise':
       return '/enterprise/dashboard';
     default:
-      return ROLE_DEFINITIONS[fallbackRole]?.homeRoute || '/talent/dashboard';
+      return fallbackRole === 'admin'
+        ? '/talent/dashboard'
+        : ROLE_DEFINITIONS[fallbackRole]?.homeRoute || '/talent/dashboard';
   }
 }
 
@@ -49,7 +51,8 @@ export function getPostSignInRedirect(
   user: RouteUserSnapshot | null,
   profile: UserProfile | null,
   activeRole: GigLinkRole = 'talent',
-  fromPath?: string | null
+  fromPath?: string | null,
+  isPlatformAdmin = false
 ): string {
   if (!user) {
     return '/auth/login';
@@ -76,7 +79,7 @@ export function getPostSignInRedirect(
   }
 
   // Platform admin is a separate custom-claim privilege, not a public persona.
-  if (activeRole === 'admin') return ROLE_DEFINITIONS.admin.homeRoute;
+  if (isPlatformAdmin) return ROLE_DEFINITIONS.admin.homeRoute;
 
   // 4. Default Authenticated Destination -> Immutable Public Persona Workspace
   return getPrimaryPersonaHomeRoute(profile, activeRole);
@@ -89,7 +92,8 @@ export function getPostSignInRedirect(
 export function getLandingPageRedirect(
   user: RouteUserSnapshot | null,
   profile: UserProfile | null,
-  activeRole: GigLinkRole = 'talent'
+  activeRole: GigLinkRole = 'talent',
+  isPlatformAdmin = false
 ): string | null {
   if (!user) {
     return null; // Render Public Ecosystem Portal
@@ -106,7 +110,7 @@ export function getLandingPageRedirect(
   }
 
   // Platform admin is a separate custom-claim privilege, not a public persona.
-  if (activeRole === 'admin') return ROLE_DEFINITIONS.admin.homeRoute;
+  if (isPlatformAdmin) return ROLE_DEFINITIONS.admin.homeRoute;
 
   // Fully authenticated & verified user visiting root landing page -> Persona Dashboard
   return getPrimaryPersonaHomeRoute(profile, activeRole);
