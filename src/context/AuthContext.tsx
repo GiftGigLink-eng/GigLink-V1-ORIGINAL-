@@ -294,6 +294,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Never carry another account's cached profile or Passport into this auth session.
       setProfile(null);
       setPassport(null);
+      // Clear the previous session's privilege state before inspecting this account's token.
+      setIsTokenAdmin(false);
       if (!currentUser) {
         setProfile(null);
         setPassport(null);
