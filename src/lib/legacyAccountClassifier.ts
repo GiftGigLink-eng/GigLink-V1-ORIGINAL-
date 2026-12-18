@@ -22,6 +22,7 @@ export interface LegacyClassificationInput {
   auth?: {
     exists?: boolean;
     customClaims?: Record<string, unknown> | null;
+    customClaimsSource?: 'firebase_admin_sdk' | 'unverified';
   } | null;
   activityRecords?: unknown[];
 }
@@ -102,7 +103,15 @@ export function classifyLegacyAccount(input: LegacyClassificationInput): LegacyC
   );
   const hasPrivilegedRole = roleEvidence.includes('privileged');
 
-  const authClaims = input.auth?.customClaims ?? null;
+  // Never treat caller-supplied or unverified claim-shaped data as privilege proof.
+  // The caller must explicitly attest that claims were fetched server-side via Firebase Admin SDK.
+  const authClaimsTrusted = input.auth?.customClaimsSource === 'firebase_admin_sdk';
+  const authClaims = authClaimsTrusted ? input.auth?.customClaims ?? null : null;
+  const suppliedClaims = input.auth?.customClaims ?? null;
+  const unverifiedElevatedClaim = !authClaimsTrusted && !!suppliedClaims && (
+    suppliedClaims.role === 'admin' || suppliedClaims.role === 'verifier' ||
+    suppliedClaims.admin === true || suppliedClaims.verifier === true
+  );
   const adminClaim = authClaims?.role === 'admin' || authClaims?.admin === true;
   const verifierClaim = authClaims?.role === 'verifier' || authClaims?.verifier === true;
   const privilegeEvidence: string[] = [];
@@ -111,10 +120,13 @@ export function classifyLegacyAccount(input: LegacyClassificationInput): LegacyC
   if (!adminClaim && !verifierClaim && hasPrivilegedRole) {
     privilegeEvidence.push('Legacy profile role requests elevated review but is not privilege proof');
   }
+  if (unverifiedElevatedClaim) {
+    privilegeEvidence.push('Claim-shaped data was not identified as Firebase Admin SDK evidence and is not privilege proof');
+  }
   const platformPrivilege: LegacyClassificationResult['platformPrivilege'] = {
     status: adminClaim ? 'confirmed_admin'
       : verifierClaim ? 'confirmed_verifier'
-      : hasPrivilegedRole ? 'review_required' : 'none',
+      : (hasPrivilegedRole || unverifiedElevatedClaim) ? 'review_required' : 'none',
     evidence: privilegeEvidence,
   };
 
