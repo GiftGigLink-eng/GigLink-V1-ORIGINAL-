@@ -169,13 +169,14 @@ service cloud.firestore {
     }
 
     function hasSelectedPersona(persona) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
       return isSignedIn() &&
-             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             existsAfter(userPath) &&
              (
-               (('primaryPersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
-                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.primaryPersona == persona) ||
-               (('activePersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
-                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activePersona == persona)
+               (('primaryPersona' in getAfter(userPath).data) &&
+                getAfter(userPath).data.primaryPersona == persona) ||
+               (('activePersona' in getAfter(userPath).data) &&
+                getAfter(userPath).data.activePersona == persona)
              );
     }
 
