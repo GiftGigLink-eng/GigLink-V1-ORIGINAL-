@@ -1,58 +1,58 @@
 # GigLink staging read-only account inventory
 
-This workflow supports the Delivery 1 legacy-account audit when the owner's
-Linux computer is unavailable.
+This workflow supports the Delivery 1 legacy-account audit without requiring
+the owner's Linux computer.
 
-## Safety properties
+## Authentication and permissions
 
-- Manual dispatch only; the confirmation input must be checked.
-- Runs only from `security/otp-secret-hardening`.
-- Uses GitHub OIDC / Google Workload Identity Federation; no service-account
-  JSON key is stored in GitHub.
-- Explicitly pins all Firebase project selectors to
-  `giglink-staging-44148` and aborts if any selector differs.
-- Uses Firebase Admin SDK reads only. It contains no Firestore writes,
-  Auth mutations, migrations, or deployment steps.
-- Prints aggregate counts and allowlisted role categories only. It does not
-  print user IDs, names, email addresses, phone numbers, profile text, or tokens.
-- Reads only the top-level `users`, `trustPassports`,
-  `publicTrustPassports`, and `organizations` collections, plus Firebase
-  Authentication user-list metadata.
+The workflow uses GitHub OIDC / Google Workload Identity Federation to obtain a
+short-lived OAuth access token. It calls the Firestore and Firebase
+Authentication REST APIs directly. It deliberately does not use the Firebase
+Admin SDK in this workflow because the Google authentication action documents
+a compatibility limitation for WIF credentials with that SDK.
 
-## One-time Google Cloud setup required
+Create a dedicated service account in the staging project only and grant:
+- `roles/datastore.viewer` — read-only Firestore data access.
+- `roles/firebaseauth.viewer` — read-only Firebase Authentication user listing.
+
+Do not grant Owner, Editor, Firebase Authentication Admin, Datastore User, or
+any write-capable role.
+
+## Workload Identity Federation
 
 An owner with permission to configure Google Cloud IAM must:
 
-1. Create or select a Workload Identity Pool and GitHub OIDC provider.
-2. Restrict the provider's attribute condition to this exact GitHub repository
-   and the `security/otp-secret-hardening` branch.
-3. Create a dedicated service account in the staging project only.
-4. Grant only the read permissions needed for Firestore data and Firebase
-   Authentication user listing. Do not grant Editor, Owner, or write roles.
-5. Allow the GitHub OIDC principal set for this repository/branch to impersonate
-   that service account.
-6. In the GitHub repository, create an Environment named `staging-audit` and
-   add these Environment variables (not secrets):
+1. Create/select a Workload Identity Pool and GitHub OIDC provider.
+2. Restrict the provider to the exact repository and branch:
+   - repository: `GiftGigLink-eng/GigLink-V1-ORIGINAL-`
+   - branch: `security/otp-secret-hardening`
+3. Use immutable repository/owner IDs in the attribute mapping and condition
+   where possible; do not rely solely on a reusable repository name.
+4. Create a dedicated service account in project `giglink-staging-44148`.
+5. Allow only the restricted GitHub principal to impersonate that service
+   account with `roles/iam.workloadIdentityUser`.
+6. Enable the IAM, Security Token Service, Service Account Credentials,
+   Firestore, and Identity Toolkit APIs if they are not already enabled.
+7. In GitHub repository Settings > Environments, create `staging-audit`.
+8. Add Environment variables (not secrets):
    - `GCP_WIF_PROVIDER`: full Workload Identity Provider resource name.
    - `GCP_WIF_SERVICE_ACCOUNT`: dedicated service-account email.
 
-The exact IAM permissions should be confirmed against the enabled Firebase
-Authentication and Firestore APIs before the first run. Do not use production
-service accounts or credentials.
+The workload identity pool/provider can be created in a separate Google Cloud
+project if desired. The service account and data roles must remain in staging.
 
-## Running
+## Run
 
-After the one-time IAM setup, open GitHub Actions, select
-`GigLink staging read-only account inventory`, choose
-`security/otp-secret-hardening`, check the read-only confirmation, and run it.
+After setup and propagation, use GitHub Actions to manually run
+`GigLink staging read-only account inventory` on
+`security/otp-secret-hardening`, with the read-only confirmation checked.
 
-Review the aggregate JSON in the workflow logs. Do not enable artifact uploads
-or print account-level data. If permissions are insufficient, stop and adjust
-only the dedicated staging service account's read-only permissions.
+The output is aggregate counts only. It does not print user IDs, names, emails,
+phone numbers, profile text, tokens, or credential material. No artifacts are
+uploaded. No writes, migrations, or deployments are included.
 
-## Cost and scope note
+## Cost and scope
 
-A Firestore collection scan reads each document in the selected collections.
-Before running against a large staging dataset, estimate the document count and
-applicable Firebase/Google Cloud quotas. This workflow is not scheduled and
-does not run on pushes or pull requests.
+Firestore collection scans read every document in the named collections.
+Estimate collection sizes and applicable quotas before running. This workflow
+is manual only; it does not run on pushes, pull requests, or a schedule.
