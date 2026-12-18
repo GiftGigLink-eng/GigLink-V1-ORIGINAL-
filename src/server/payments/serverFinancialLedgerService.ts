@@ -47,7 +47,7 @@ import {
 } from '../../lib/financialLedgerService';
 import { assertValidPaymentStateTransition } from './paymentStateMachine';
 import { assertPaymentsActive } from './paymentSandboxGuard';
-import { normalizeContractData } from '../../lib/contractService';
+import { getContract, normalizeContractData } from '../../lib/contractService';
 
 // Initialize server-authoritative Admin SDK writer hook for /financialLedger
 setAuthoritativeLedgerWriter(async (record: FinancialLedgerRecord) => {

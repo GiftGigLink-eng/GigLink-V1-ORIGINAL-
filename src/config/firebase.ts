@@ -11,38 +11,26 @@ import {
   getAuth,
   Auth,
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, Firestore, setLogLevel } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-
-// Suppress transient non-fatal SDK connection warnings (e.g. 10s backend unreachable advisory)
-try {
-  setLogLevel('silent');
-} catch {
-  // Ignore in environments where setLogLevel is restricted
-}
-
-// Intercept harmless Firestore offline connection advisories from polluting console.error
-if (typeof window !== 'undefined') {
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const msg = args.map((a) => (typeof a === 'string' ? a : (a?.message || ''))).join(' ');
-    if (
-      msg.includes('Could not reach Cloud Firestore backend') ||
-      msg.includes("Backend didn't respond within 10 seconds") ||
-      msg.includes('operate in offline mode')
-    ) {
-      // Benign client offline state; demote to info/debug
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
-}
 
 let app: FirebaseApp;
 let authInstance: Auth;
 let dbInstance: Firestore;
 
-const config = firebaseConfig;
+const envConfig = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
+const config = {
+  ...firebaseConfig,
+  apiKey: envConfig?.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+  authDomain: envConfig?.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
+  projectId: envConfig?.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
+  appId: envConfig?.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
+  storageBucket: envConfig?.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
+  messagingSenderId: envConfig?.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
+  measurementId: envConfig?.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfig.measurementId,
+  firestoreDatabaseId:
+    envConfig?.VITE_FIREBASE_FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId,
+};
 
 if (!getApps().length) {
   app = initializeApp(config);
