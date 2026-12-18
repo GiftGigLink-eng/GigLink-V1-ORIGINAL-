@@ -25,6 +25,7 @@ import {
   GigLinkRole,
   mapPersonaToRole,
   mapRoleToPersona,
+  normalizeCanonicalPersona,
   TrustPassport,
   PublicTrustPassport,
   OrganizationProfile,
@@ -312,7 +313,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const rawRole = (data.activeRole as string) === 'client' ? 'creator' : data.activeRole;
             const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
             setActiveRole(derivedRole);
-            setActivePersona(data.activePersona || mapRoleToPersona(derivedRole));
+            setActivePersona(data.primaryPersona || data.activePersona || mapRoleToPersona(derivedRole));
           } else {
             // Initialize default profile for new user - strictly canonical roles only
             const newProfile: UserProfile = {
@@ -600,54 +601,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await firebaseSignOut(auth);
   };
 
+  // Persona selection is permitted only during onboarding. Once completed, the
+  // account's primary identity is fixed; platform privileges remain custom claims.
   const switchRole = async (newRole: GigLinkRole) => {
-    if (!user) return;
-    if (newRole === 'admin' && !isTokenAdmin) {
-      console.warn('Blocked unauthorized attempt to switch to admin without token claim.');
+    if (!user || profile?.onboardingCompleted === true) return;
+    if (newRole === 'admin' || !allowedRoles.includes(newRole)) {
+      console.warn('Blocked role switch outside the account onboarding flow.');
       return;
     }
-    const currentAllowed = allowedRoles;
-    if (!currentAllowed.includes(newRole)) {
-      console.warn(`Role ${newRole} is not in allowedRoles:`, currentAllowed);
-      return;
-    }
-    setActiveRole(newRole);
-    const mappedPersona = mapRoleToPersona(newRole);
-    setActivePersona(mappedPersona);
-    const userRef = doc(db, 'users', user.uid);
-    try {
-      await setDoc(
-        userRef,
-        {
-          activeRole: newRole,
-          activePersona: mappedPersona,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
-    }
+    await switchPersona(mapRoleToPersona(newRole));
   };
 
   const switchPersona = async (newPersona: UserPersona) => {
-    if (!user) return;
-    const mappedRole = mapPersonaToRole(newPersona);
-    setActivePersona(newPersona);
-    setActiveRole(mappedRole);
+    if (!user || profile?.onboardingCompleted === true) {
+      console.warn('Primary identity cannot be changed after onboarding is completed.');
+      return;
+    }
+    const canonicalPersona = normalizeCanonicalPersona(newPersona);
+    if (!['learner', 'partner', 'client', 'organization_admin'].includes(canonicalPersona)) {
+      throw new Error('A valid GigLink identity is required.');
+    }
+    const mappedRole = mapPersonaToRole(canonicalPersona);
     const userRef = doc(db, 'users', user.uid);
     try {
       await setDoc(
         userRef,
         {
-          activePersona: newPersona,
+          activePersona: canonicalPersona,
           activeRole: mappedRole,
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       );
+      setActivePersona(canonicalPersona);
+      setActiveRole(mappedRole);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+      throw err;
     }
   };
 
@@ -671,6 +661,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     publishHiringFocus?: boolean;
   }) => {
     if (!user) throw new Error('User must be authenticated to complete onboarding.');
+    if (profile?.onboardingCompleted === true) throw new Error('Onboarding has already been completed. Primary identity is locked.');
+    const primaryPersona = normalizeCanonicalPersona(data.persona);
+    if (!['learner', 'partner', 'client'].includes(primaryPersona)) throw new Error('Individual onboarding requires a Learner, Partner, or Client identity.');
     const userRef = doc(db, 'users', user.uid);
     const passportRef = doc(db, 'trustPassports', user.uid);
 
@@ -713,7 +706,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(
         userRef,
         {
-          activePersona: data.persona,
+          activePersona: primaryPersona,
+          primaryPersona,
+          activeRole: mapPersonaToRole(primaryPersona),
           displayName: data.displayName,
           onboardingCompleted: true,
           updatedAt: now,
@@ -775,6 +770,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     issuedCredentialTypes?: string[];
   }) => {
     if (!user) throw new Error('User must be authenticated to complete onboarding.');
+    if (profile?.onboardingCompleted === true) throw new Error('Onboarding has already been completed. Primary identity is locked.');
+    const primaryPersona = normalizeCanonicalPersona(data.persona);
+    if (primaryPersona !== 'organization_admin') throw new Error('Organization onboarding requires the Organization Admin identity.');
     const orgId = `org_${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
     const orgRef = doc(db, 'organizations', orgId);
@@ -818,7 +816,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(
         userRef,
         {
-          activePersona: data.persona,
+          activePersona: primaryPersona,
+          primaryPersona,
+          activeRole: mapPersonaToRole(primaryPersona),
           organizationId: orgId,
           onboardingCompleted: true,
           updatedAt: now,
