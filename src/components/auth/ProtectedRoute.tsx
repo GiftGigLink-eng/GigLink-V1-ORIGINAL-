@@ -17,12 +17,28 @@ interface RoleGuardedRouteProps extends RouteProps {
   allowedRoles?: GigLinkRole[];
 }
 
+const ProfileLoadFailure: React.FC<{ message: string; onRetry: () => void }> = ({ message, onRetry }) => (
+  <div className="w-full flex flex-col items-center justify-center gap-3 p-8 text-center" role="alert">
+    <p className="text-sm text-slate-700 dark:text-slate-300">{message}</p>
+    <button
+      type="button"
+      onClick={onRetry}
+      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+    >
+      Retry
+    </button>
+  </div>
+);
+
 export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
-  const { user, profile, loading, activeRole, isTokenAdmin } = useAuth();
+  const { user, profile, loading, profileLoadStatus, profileLoadError, retryProfileLoad, activeRole, isTokenAdmin } = useAuth();
   const location = useLocation();
 
-  if (loading || (user && !profile)) {
+  if (loading || (user && !profile && profileLoadStatus !== 'error')) {
     return <LoadingOverlay message="Checking authentication status..." />;
+  }
+  if (user && !profile && profileLoadStatus === 'error') {
+    return <ProfileLoadFailure message={profileLoadError || 'Your account profile could not be loaded.'} onRetry={retryProfileLoad} />;
   }
 
   if (user) {
@@ -35,11 +51,14 @@ export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
 };
 
 export const AuthenticatedRoute: React.FC<RouteProps> = ({ children }) => {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, profileLoadStatus, profileLoadError, retryProfileLoad } = useAuth();
   const location = useLocation();
 
-  if (loading || (user && !profile)) {
+  if (loading || (user && !profile && profileLoadStatus !== 'error')) {
     return <LoadingOverlay message="Verifying session..." />;
+  }
+  if (user && !profile && profileLoadStatus === 'error') {
+    return <ProfileLoadFailure message={profileLoadError || 'Your account profile could not be loaded.'} onRetry={retryProfileLoad} />;
   }
 
   const redirectPath = getAuthenticatedGuardRedirect(user, profile, location.pathname);
@@ -54,11 +73,14 @@ export const AuthenticatedRoute: React.FC<RouteProps> = ({ children }) => {
 };
 
 export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, allowedRoles }) => {
-  const { user, profile, loading, activeRole, allowedRoles: userAllowedRoles, isTokenAdmin } = useAuth();
+  const { user, profile, loading, profileLoadStatus, profileLoadError, retryProfileLoad, activeRole, allowedRoles: userAllowedRoles, isTokenAdmin } = useAuth();
   const location = useLocation();
 
-  if (loading || (user && !profile)) {
+  if (loading || (user && !profile && profileLoadStatus !== 'error')) {
     return <LoadingOverlay message="Verifying role permissions..." />;
+  }
+  if (user && !profile && profileLoadStatus === 'error') {
+    return <ProfileLoadFailure message={profileLoadError || 'Your account profile could not be loaded.'} onRetry={retryProfileLoad} />;
   }
 
   if (!user) {
