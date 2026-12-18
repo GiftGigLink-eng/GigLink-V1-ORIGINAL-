@@ -172,8 +172,10 @@ service cloud.firestore {
       return isSignedIn() &&
              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
              (
-               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.primaryPersona == persona ||
-               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activePersona == persona
+               (('primaryPersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.primaryPersona == persona) ||
+               (('activePersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activePersona == persona)
              );
     }
 
