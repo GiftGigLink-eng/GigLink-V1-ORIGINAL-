@@ -173,6 +173,11 @@ service cloud.firestore {
              request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)).data.adminUserIds;
     }
 
+    function isVerifiedOrgAdmin(orgId) {
+      return isOrgAdmin(orgId) &&
+             get(/databases/$(database)/documents/organizations/$(orgId)).data.verifiedStatus == true;
+    }
+
     function isOpportunityManager(data) {
       return isSignedIn() && (
         data.creatorId == request.auth.uid ||
@@ -458,6 +463,7 @@ service cloud.firestore {
     match /organizations/{orgId} {
       allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
+                       incoming().verifiedStatus == false &&
                        (request.auth.uid in incoming().adminUserIds || isAdmin());
       allow update: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
                        (isAdmin() ||
@@ -488,7 +494,7 @@ service cloud.firestore {
                          (!('organizationId' in incoming()) || incoming().organizationId == null) &&
                          hasPersona('client') ||
                          ('organizationId' in incoming() && incoming().organizationId != null &&
-                          hasPersona('organization_admin') && isOrgAdmin(incoming().organizationId))
+                          hasPersona('organization_admin') && isVerifiedOrgAdmin(incoming().organizationId))
                        ) &&
                        isValidOpportunity(incoming());
 
