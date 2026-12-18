@@ -25,7 +25,8 @@ export async function runLegacyPassportConsistencyTests() {
     user: { uid: 'u3', primaryPersona: 'client', activePersona: 'client', onboardingCompleted: true },
     publicTrustPassport: { persona: 'learner' },
   });
-  assert('Public projection persona is not migration authority', publicConflict.status === 'conflicting_records' && publicConflict.primaryPersona === null);
+  assert('Public projection disagreement does not override or invalidate canonical account identity', publicConflict.status === 'confirmed_canonical_identity' && publicConflict.primaryPersona === 'client');
+  assert('Public projection disagreement is recorded only as a non-authoritative note', publicConflict.reasons.some((reason) => reason.includes('Public Passport projection conflicts')));
 
   const consistent = classifyLegacyAccount({
     user: { uid: 'u4', primaryPersona: 'partner', activePersona: 'partner', onboardingCompleted: true },
