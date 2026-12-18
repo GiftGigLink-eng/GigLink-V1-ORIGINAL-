@@ -9,7 +9,7 @@ import {
   assertSucceeds,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const PROJECT_ID = 'giglink-identity-rules-test';
 const HOST = '127.0.0.1';
@@ -128,17 +128,26 @@ export async function runFirestoreIdentityRulesSuite(): Promise<{ total: number;
     // Organization membership and verification status are platform-controlled.
     const orgUid = 'identity_org_admin_04';
     const orgDb = env.authenticatedContext(orgUid).firestore();
-    await assertSucceeds(setDoc(doc(orgDb, 'users', orgUid), userRecord(orgUid, 'organization_admin')));
-    await check('Selected Organization Admin can submit an unverified organization record', () =>
-      setDoc(doc(orgDb, 'organizations', 'org_identity_04'), {
-        name: 'Test Organization',
-        type: 'company',
-        description: 'Identity rules test organization',
-        adminUserIds: [orgUid],
-        memberUserIds: [orgUid],
-        verifiedStatus: false,
-        createdAt: new Date().toISOString(),
-      }), true);
+    await assertSucceeds(setDoc(doc(orgDb, 'users', orgUid), userRecord(orgUid, 'learner')));
+    const organizationBatch = writeBatch(orgDb);
+    organizationBatch.update(doc(orgDb, 'users', orgUid), {
+      activePersona: 'organization_admin',
+      primaryPersona: 'organization_admin',
+      activeRole: 'enterprise',
+      onboardingCompleted: true,
+      updatedAt: new Date().toISOString(),
+    });
+    organizationBatch.set(doc(orgDb, 'organizations', 'org_identity_04'), {
+      name: 'Test Organization',
+      type: 'company',
+      description: 'Identity rules test organization',
+      adminUserIds: [orgUid],
+      memberUserIds: [orgUid],
+      verifiedStatus: false,
+      createdAt: new Date().toISOString(),
+    });
+    await check('Organization identity and pending organization record can be committed atomically', () =>
+      organizationBatch.commit(), true);
     await check('Organization admin cannot add another administrator directly', () =>
       updateDoc(doc(orgDb, 'organizations', 'org_identity_04'), {
         adminUserIds: [orgUid, 'attacker_05'],
