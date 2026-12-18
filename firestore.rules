@@ -162,7 +162,8 @@ service cloud.firestore {
                ('primaryPersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
                 get(/databases/$(database)/documents/users/$(request.auth.uid)).data.primaryPersona == persona) ||
                (!('primaryPersona' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
-                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.onboardingCompleted == true &&
+                (!('onboardingCompleted' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+                 get(/databases/$(database)/documents/users/$(request.auth.uid)).data.onboardingCompleted == true) &&
                 get(/databases/$(database)/documents/users/$(request.auth.uid)).data.activePersona == persona)
              );
     }
@@ -367,7 +368,7 @@ service cloud.firestore {
                         // primaryPersona can be assigned only once, during first onboarding completion.
                         (!('primaryPersona' in existing()) ||
                          incoming().primaryPersona == existing().primaryPersona ||
-                         (existing().onboardingCompleted != true &&
+                         ((!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true) &&
                           incoming().onboardingCompleted == true &&
                           incoming().primaryPersona == incoming().activePersona)) &&
                         (!('identityVerified' in incoming()) ||
@@ -466,6 +467,7 @@ service cloud.firestore {
       allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
                        incoming().verifiedStatus == false &&
+                       hasPersona('organization_admin') &&
                        (request.auth.uid in incoming().adminUserIds || isAdmin());
       allow update: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
                        (isAdmin() ||
