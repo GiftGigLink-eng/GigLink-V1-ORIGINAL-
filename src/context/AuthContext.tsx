@@ -94,6 +94,7 @@ interface AuthContextType {
   activeRole: GigLinkRole;
   allowedRoles: GigLinkRole[];
   activePersona: UserPersona;
+  isTokenAdmin: boolean;
   loading: boolean;
   firestoreConnected: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -1261,6 +1262,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeRole,
         allowedRoles,
         activePersona,
+        isTokenAdmin,
         loading,
         firestoreConnected,
         signInWithGoogle,
