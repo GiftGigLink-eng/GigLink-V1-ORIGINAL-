@@ -135,6 +135,7 @@ export function classifyLegacyAccount(input: LegacyClassificationInput): LegacyC
     (value): value is CanonicalPersona => value !== null
   );
   const identityConflict = canonicalEvidence.some((value) => value !== canonicalEvidence[0]);
+  const roleConflict = !!primary && roleCandidates.some((value) => value !== primary);
   const candidateSet = new Set<CanonicalPersona>(roleCandidates);
   canonicalEvidence.forEach((value) => candidateSet.add(value));
   const candidatePersona = candidateSet.size === 1 ? Array.from(candidateSet)[0] : null;
@@ -142,7 +143,7 @@ export function classifyLegacyAccount(input: LegacyClassificationInput): LegacyC
   let status: ClassificationStatus;
   let primaryPersona: CanonicalPersona | null = null;
 
-  if (identityConflict || orgIdConflict || organizationMembership === 'conflict') {
+  if (identityConflict || roleConflict || orgIdConflict || organizationMembership === 'conflict') {
     status = 'conflicting_records';
     reasons.push('Conflicting identity or organization evidence must be reviewed; no persona is assigned.');
   } else if (user && user.onboardingCompleted === false) {

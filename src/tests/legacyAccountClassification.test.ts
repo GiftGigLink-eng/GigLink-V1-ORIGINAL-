@@ -33,6 +33,11 @@ export async function runLegacyAccountClassificationTests() {
   });
   assert('Conflicting canonical identity fields are preserved for review', conflict.status === 'conflicting_records' && conflict.primaryPersona === null);
 
+  const legacyConflict = classifyLegacyAccount({
+    user: { uid: 'u8', primaryPersona: 'learner', activePersona: 'learner', role: 'creator', onboardingCompleted: true },
+  });
+  assert('A conflicting legacy role is surfaced without overriding canonical identity', legacyConflict.status === 'conflicting_records' && legacyConflict.primaryPersona === null);
+
   const partnerAlias = classifyLegacyAccount({ user: { uid: 'u7', role: 'partner', onboardingCompleted: true } });
   assert('Legacy partner role remains a candidate, not a confirmed primary identity', partnerAlias.status === 'strong_candidate' && partnerAlias.candidatePersona === 'partner');
 
