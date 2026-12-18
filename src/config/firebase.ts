@@ -14,28 +14,11 @@ import {
 import { getFirestore, initializeFirestore, Firestore, setLogLevel } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-// Suppress transient non-fatal SDK connection warnings (e.g. 10s backend unreachable advisory)
+// Keep Firebase diagnostics visible during authentication and connectivity troubleshooting.
 try {
-  setLogLevel('silent');
+  setLogLevel('warn');
 } catch {
-  // Ignore in environments where setLogLevel is restricted
-}
-
-// Intercept harmless Firestore offline connection advisories from polluting console.error
-if (typeof window !== 'undefined') {
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const msg = args.map((a) => (typeof a === 'string' ? a : (a?.message || ''))).join(' ');
-    if (
-      msg.includes('Could not reach Cloud Firestore backend') ||
-      msg.includes("Backend didn't respond within 10 seconds") ||
-      msg.includes('operate in offline mode')
-    ) {
-      // Benign client offline state; demote to info/debug
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
+  // Ignore in environments where setLogLevel is restricted.
 }
 
 let app: FirebaseApp;
