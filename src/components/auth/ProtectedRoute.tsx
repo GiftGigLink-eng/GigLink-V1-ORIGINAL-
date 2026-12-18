@@ -18,7 +18,7 @@ interface RoleGuardedRouteProps extends RouteProps {
 }
 
 export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
-  const { user, profile, loading, activeRole } = useAuth();
+  const { user, profile, loading, activeRole, isTokenAdmin } = useAuth();
   const location = useLocation();
 
   if (loading || (user && !profile)) {
@@ -27,7 +27,7 @@ export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
 
   if (user) {
     const fromPath = (location.state as any)?.from?.pathname;
-    const targetRedirect = getPostSignInRedirect(user, profile, activeRole, fromPath);
+    const targetRedirect = getPostSignInRedirect(user, profile, activeRole, fromPath, isTokenAdmin);
     return <Navigate to={targetRedirect} replace />;
   }
 
