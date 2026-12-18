@@ -203,7 +203,9 @@ export async function runFirestoreIdentityRulesSuite(): Promise<{ total: number;
   return { total, passed, failed };
 }
 
-runFirestoreIdentityRulesSuite().catch((error) => {
-  console.error('Firestore identity rules suite failed:', error);
-  process.exitCode = 1;
-});
+runFirestoreIdentityRulesSuite()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error('Firestore identity rules suite failed:', error);
+    process.exit(1);
+  });
