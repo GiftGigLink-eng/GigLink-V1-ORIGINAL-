@@ -81,6 +81,8 @@ export function getAuthErrorMessage(error: any): string {
     }
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is disabled in your Firebase project settings. Please enable Email/Password in the Firebase Console (Authentication > Sign-in method) or sign in with Google.';
+    case 'auth/network-request-failed':
+      return 'GigLink could not reach Firebase Authentication. Your phone may still have internet access; this is a connection between GigLink and its authentication service. Please try again shortly. If it continues, contact support with error code auth/network-request-failed.';
     default:
       return error.message || 'Authentication failed. Please try again.';
   }
