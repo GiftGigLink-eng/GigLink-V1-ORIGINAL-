@@ -344,6 +344,7 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isVerifier() || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) &&
+                       !('primaryPersona' in incoming()) &&
                        (!('identityVerified' in incoming()) || incoming().identityVerified == false) &&
                        (!('isIdentityVerified' in incoming()) || incoming().isIdentityVerified == false);
       allow update: if isValidId(userId) && (
@@ -353,7 +354,10 @@ service cloud.firestore {
                         // A completed account cannot change its selected persona or completion state.
                         (!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true ||
                          (incoming().onboardingCompleted == true &&
-                          incoming().activePersona == existing().activePersona)) &&
+                          incoming().activePersona == existing().activePersona &&
+                          (!('activeRole' in existing()) || incoming().activeRole == existing().activeRole) &&
+                          (!('allowedRoles' in existing()) || incoming().allowedRoles == existing().allowedRoles) &&
+                          (!('availablePersonas' in existing()) || incoming().availablePersonas == existing().availablePersonas))) &&
                         // primaryPersona can be assigned only once, during first onboarding completion.
                         (!('primaryPersona' in existing()) ||
                          incoming().primaryPersona == existing().primaryPersona ||
