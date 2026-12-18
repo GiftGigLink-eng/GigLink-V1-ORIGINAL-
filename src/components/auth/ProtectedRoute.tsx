@@ -83,7 +83,7 @@ export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, al
     ? normalizeCanonicalPersona(canonicalPersona)
     : null;
   const personaAllowed = (allowedRoles || []).some((role) => {
-    if (role === 'admin') return activeRole === 'admin' && userAllowedRoles.includes('admin');
+    if (role === 'admin') return userAllowedRoles.includes('admin');
     return normalizedPersona === mapRoleToPersona(role);
   });
 
