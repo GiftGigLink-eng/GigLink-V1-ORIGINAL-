@@ -1,182 +1,160 @@
 /**
  * Read-only, staging-only account inventory for GigLink Delivery 1.
  *
- * Outputs aggregate counts only. Never logs document IDs, names, emails,
- * phone numbers, profile contents, tokens, or credential material.
- *
- * Run only through the manually dispatched staging-audit GitHub workflow.
+ * Uses Google REST APIs with a short-lived OAuth access token from GitHub OIDC.
+ * Does not use Firebase Admin SDK (which is not compatible with this WIF
+ * credential flow). Outputs aggregate counts only; never logs account data.
  */
-import { getTargetProjectId, getAdminAuth, getAdminFirestore } from "../src/server/firebaseAdmin";
 
-const STAGING_PROJECT_ID = "giglink-staging-44148";
+const PROJECT_ID = "giglink-staging-44148";
+const API_TOKEN = process.env.GOOGLE_OAUTH_ACCESS_TOKEN;
 
 function assertStagingTarget(): void {
   if (process.env.GIGLINK_FIREBASE_TARGET !== "staging") {
-    throw new Error("Refusing to run: GIGLINK_FIREBASE_TARGET must equal staging.");
+    throw new Error("Refusing to run: target must be staging.");
   }
-  if (process.env.GIGLINK_FIREBASE_PROJECT_ID !== STAGING_PROJECT_ID) {
-    throw new Error("Refusing to run: GIGLINK_FIREBASE_PROJECT_ID is not the approved staging project.");
+  if (process.env.GIGLINK_FIREBASE_PROJECT_ID !== PROJECT_ID ||
+      process.env.GCLOUD_PROJECT !== PROJECT_ID) {
+    throw new Error("Refusing to run: project selectors do not all match the approved staging project.");
   }
-  if (process.env.GCLOUD_PROJECT !== STAGING_PROJECT_ID) {
-    throw new Error("Refusing to run: GCLOUD_PROJECT is not the approved staging project.");
-  }
-  if (getTargetProjectId() !== STAGING_PROJECT_ID) {
-    throw new Error("Refusing to run: Firebase Admin resolved a non-staging project.");
-  }
+  if (!API_TOKEN) throw new Error("Refusing to run: short-lived OAuth token is unavailable.");
 }
 
 type Counts = Record<string, number>;
-
 function increment(counts: Counts, key: string): void {
   counts[key] = (counts[key] ?? 0) + 1;
 }
-
-function safeCategory(value: unknown, allowed: readonly string[]): string {
+function category(value: unknown, allowed: readonly string[]): string {
   if (typeof value !== "string") return "missing";
   const normalized = value.trim().toLowerCase();
   return allowed.includes(normalized) ? normalized : normalized ? "other" : "missing";
 }
-
-async function countCollection(collectionName: string): Promise<number> {
-  const snapshot = await getAdminFirestore().collection(collectionName).get();
-  return snapshot.size;
+function stringField(fields: any, key: string): string | undefined {
+  const value = fields?.[key];
+  return typeof value?.stringValue === "string" ? value.stringValue : undefined;
 }
-
-async function inventoryUsers(): Promise<{
-  documents: number;
-  primaryPersona: Counts;
-  activePersona: Counts;
-  activeRole: Counts;
-  allowedRoles: Counts;
-}> {
-  const snapshot = await getAdminFirestore().collection("users").get();
+function boolField(fields: any, key: string): boolean | undefined {
+  const value = fields?.[key];
+  return typeof value?.booleanValue === "boolean" ? value.booleanValue : undefined;
+}
+function arrayPresent(fields: any, key: string): boolean {
+  return Array.isArray(fields?.[key]?.arrayValue?.values);
+}
+function arrayStrings(fields: any, key: string): string[] | undefined {
+  const values = fields?.[key]?.arrayValue?.values;
+  if (!Array.isArray(values)) return undefined;
+  return values.map((item: any) => item?.stringValue).filter((item: unknown): item is string => typeof item === "string");
+}
+async function getJson(url: string): Promise<any> {
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${API_TOKEN}`, Accept: "application/json" },
+  });
+  if (!response.ok) {
+    // Do not print response bodies: they can contain project or account details.
+    throw new Error(`Google API request failed with HTTP ${response.status}.`);
+  }
+  return response.json();
+}
+async function* firestoreDocuments(collection: string): AsyncGenerator<any> {
+  let pageToken: string | undefined;
+  do {
+    const url = new URL(
+      `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${collection}`,
+    );
+    url.searchParams.set("pageSize", "1000");
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const page = await getJson(url.toString());
+    for (const document of page.documents ?? []) yield document;
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+}
+async function inventoryUsers(): Promise<any> {
   const primaryPersona: Counts = {};
   const activePersona: Counts = {};
   const activeRole: Counts = {};
   const allowedRoles: Counts = {};
+  let documents = 0;
+  const personas = ["learner", "partner", "client", "organization_admin", "platform_admin"];
+  const roles = ["learner", "partner", "client", "creator", "talent", "enterprise", "admin"];
 
-  const personas = ["learner", "partner", "client", "organization_admin", "platform_admin"] as const;
-  const roles = ["learner", "partner", "client", "creator", "talent", "enterprise", "admin"] as const;
-
-  for (const doc of snapshot.docs) {
-    const data = doc.data();
-
-    increment(primaryPersona, safeCategory(data.primaryPersona, personas));
-    increment(activePersona, safeCategory(data.activePersona, personas));
-    increment(activeRole, safeCategory(data.activeRole, roles));
-
-    if (Array.isArray(data.allowedRoles)) {
-      const uniqueRoles = new Set(
-        data.allowedRoles.map((item: unknown) => safeCategory(item, roles)),
-      );
-      for (const role of uniqueRoles) increment(allowedRoles, role);
-    } else {
-      increment(allowedRoles, "missing");
-    }
+  for await (const doc of firestoreDocuments("users")) {
+    documents++;
+    const fields = doc.fields ?? {};
+    increment(primaryPersona, category(stringField(fields, "primaryPersona"), personas));
+    increment(activePersona, category(stringField(fields, "activePersona"), personas));
+    increment(activeRole, category(stringField(fields, "activeRole"), roles));
+    const roleList = arrayStrings(fields, "allowedRoles");
+    if (!roleList) increment(allowedRoles, "missing");
+    else for (const role of new Set(roleList.map((role) => category(role, roles)))) increment(allowedRoles, role);
   }
-
-  return {
-    documents: snapshot.size,
-    primaryPersona,
-    activePersona,
-    activeRole,
-    allowedRoles,
-  };
+  return { documents, primaryPersona, activePersona, activeRole, allowedRoles };
 }
-
-async function inventoryOrganizations(): Promise<{
-  documents: number;
-  type: Counts;
-  verification: Counts;
-  legacyAdminFieldPresence: Counts;
-}> {
-  const snapshot = await getAdminFirestore().collection("organizations").get();
+async function inventoryOrganizations(): Promise<any> {
   const type: Counts = {};
   const verification: Counts = {};
   const legacyAdminFieldPresence: Counts = {};
-
-  for (const doc of snapshot.docs) {
-    const data = doc.data();
-    increment(type, safeCategory(data.type ?? data.organizationType, ["company", "institution"]));
-    increment(
-      verification,
-      typeof data.isVerified === "boolean"
-        ? data.isVerified ? "verified" : "unverified"
-        : "missing_or_other",
-    );
-
-    const hasAdminUserIds = Array.isArray(data.adminUserIds);
-    const hasAdminUids = Array.isArray(data.adminUids);
-    const hasOwnerUid = typeof data.ownerUid === "string" && data.ownerUid.length > 0;
+  let documents = 0;
+  for await (const doc of firestoreDocuments("organizations")) {
+    documents++;
+    const fields = doc.fields ?? {};
+    increment(type, category(
+      stringField(fields, "type") ?? stringField(fields, "organizationType"),
+      ["company", "institution"],
+    ));
+    const verified = boolField(fields, "isVerified");
+    increment(verification, verified === undefined ? "missing_or_other" : verified ? "verified" : "unverified");
     const key = [
-      hasAdminUserIds ? "adminUserIds" : "",
-      hasAdminUids ? "adminUids" : "",
-      hasOwnerUid ? "ownerUid" : "",
+      arrayPresent(fields, "adminUserIds") ? "adminUserIds" : "",
+      arrayPresent(fields, "adminUids") ? "adminUids" : "",
+      stringField(fields, "ownerUid") ? "ownerUid" : "",
     ].filter(Boolean).join("+") || "none";
     increment(legacyAdminFieldPresence, key);
   }
-
-  return {
-    documents: snapshot.size,
-    type,
-    verification,
-    legacyAdminFieldPresence,
-  };
+  return { documents, type, verification, legacyAdminFieldPresence };
 }
-
-async function countAuthUsers(): Promise<{ total: number; disabled: number }> {
-  const auth = getAdminAuth();
+async function inventoryAuthUsers(): Promise<{ total: number; disabled: number }> {
   let pageToken: string | undefined;
   let total = 0;
   let disabled = 0;
-
   do {
-    const page = await auth.listUsers(1000, pageToken);
-    total += page.users.length;
-    disabled += page.users.filter((user) => user.disabled).length;
-    pageToken = page.pageToken;
+    const url = new URL(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:batchGet`);
+    url.searchParams.set("maxResults", "1000");
+    if (pageToken) url.searchParams.set("nextPageToken", pageToken);
+    const page = await getJson(url.toString());
+    const users = Array.isArray(page.users) ? page.users : [];
+    total += users.length;
+    disabled += users.filter((user: any) => user.disabled === true).length;
+    pageToken = page.nextPageToken;
   } while (pageToken);
-
   return { total, disabled };
 }
-
 async function main(): Promise<void> {
-  // Validate every project selector before creating a Firebase client.
   assertStagingTarget();
-
-  const [authUsers, users, trustPassports, publicTrustPassports, organizations] =
-    await Promise.all([
-      countAuthUsers(),
-      inventoryUsers(),
-      countCollection("trustPassports"),
-      countCollection("publicTrustPassports"),
-      inventoryOrganizations(),
-    ]);
-
-  // Aggregate-only output: no account-level or document-level identifiers.
+  const [authUsers, users, trustPassports, publicTrustPassports, organizations] = await Promise.all([
+    inventoryAuthUsers(),
+    inventoryUsers(),
+    (async () => { let n = 0; for await (const _ of firestoreDocuments("trustPassports")) n++; return n; })(),
+    (async () => { let n = 0; for await (const _ of firestoreDocuments("publicTrustPassports")) n++; return n; })(),
+    inventoryOrganizations(),
+  ]);
   console.log(JSON.stringify({
     audit: "giglink-delivery-1-read-only-staging-inventory",
-    projectId: STAGING_PROJECT_ID,
+    projectId: PROJECT_ID,
     mode: "read-only",
     generatedAt: new Date().toISOString(),
-    authUsers,
-    users,
-    trustPassports,
-    publicTrustPassports,
-    organizations,
+    authUsers, users, trustPassports, publicTrustPassports, organizations,
     limitations: [
-      "No writes or migrations were performed.",
-      "No account-level identifiers or personal profile fields were output.",
+      "No writes, migrations, or deployments were performed.",
+      "No account identifiers or personal profile fields were output.",
       "Only the named top-level collections were inventoried; subcollections were not traversed.",
       "Role buckets are descriptive counts, not automatic migration decisions.",
-      "Legacy talent/admin/enterprise records still require careful review before any migration.",
+      "Ambiguous legacy roles require manual review before any migration.",
     ],
   }, null, 2));
 }
-
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : "Unknown audit failure";
-  // Error messages only; never dump request objects or credential material.
   console.error("Staging inventory failed:", message);
   process.exitCode = 1;
 });
