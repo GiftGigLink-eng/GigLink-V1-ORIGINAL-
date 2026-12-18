@@ -103,7 +103,7 @@ export function getLandingPageRedirect(
   }
 
   // Fully authenticated & verified user visiting root landing page -> Dashboard
-  return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+  return getPrimaryPersonaHomeRoute(profile, activeRole);
 }
 
 /**
