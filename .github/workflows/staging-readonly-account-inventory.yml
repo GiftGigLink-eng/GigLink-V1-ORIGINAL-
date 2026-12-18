@@ -1,0 +1,62 @@
+name: GigLink staging read-only account inventory
+
+on:
+  push:
+    branches:
+      - security/otp-secret-hardening
+    paths:
+      - .audit-trigger/staging-readonly-account-inventory
+  workflow_dispatch:
+    inputs:
+      confirm_read_only:
+        description: "Confirm that this run must only read the staging Firebase project"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: giglink-staging-read-only-audit
+  cancel-in-progress: false
+
+jobs:
+  staging-inventory:
+    if: ${{ github.ref == 'refs/heads/security/otp-secret-hardening' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true) || (github.event_name == 'push' && github.event.head_commit.message == 'Trigger one-time staging read-only account inventory')) }}
+    name: Read-only staging account inventory
+    runs-on: ubuntu-latest
+    environment: staging-audit
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out Delivery 1 branch
+        uses: actions/checkout@v5
+        with:
+          ref: security/otp-secret-hardening
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Authenticate and obtain short-lived Google OAuth token
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: giglink-staging-44148
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform
+          access_token_lifetime: 900s
+
+      - name: Verify staging target and run aggregate-only inventory
+        env:
+          GIGLINK_FIREBASE_TARGET: staging
+          GIGLINK_FIREBASE_PROJECT_ID: giglink-staging-44148
+          GCLOUD_PROJECT: giglink-staging-44148
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: bunx tsx scripts/staging-readonly-account-inventory.ts

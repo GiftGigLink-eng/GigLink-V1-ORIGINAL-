@@ -17,6 +17,33 @@ export interface RouteUserSnapshot {
   emailVerified?: boolean;
 }
 
+/** Resolve the default destination from the immutable public persona. */
+function getPrimaryPersonaHomeRoute(
+  profile: UserProfile | null,
+  fallbackRole: GigLinkRole = 'talent'
+): string {
+  const persona = profile?.primaryPersona || profile?.activePersona;
+  switch (persona) {
+    case 'learner':
+    case 'talent':
+      return '/talent/dashboard';
+    case 'partner':
+      // Partner has a distinct workspace scheduled for Delivery 3.
+      // Until it exists, use the shared professional profile, not Learner routes.
+      return '/profile';
+    case 'client':
+    case 'creator':
+      return '/creator/dashboard';
+    case 'organization_admin':
+    case 'enterprise':
+      return '/enterprise/dashboard';
+    default:
+      return fallbackRole === 'admin'
+        ? '/talent/dashboard'
+        : ROLE_DEFINITIONS[fallbackRole]?.homeRoute || '/talent/dashboard';
+  }
+}
+
 /**
  * Computes destination after successful sign-in or guest route evaluation.
  */
@@ -24,7 +51,8 @@ export function getPostSignInRedirect(
   user: RouteUserSnapshot | null,
   profile: UserProfile | null,
   activeRole: GigLinkRole = 'talent',
-  fromPath?: string | null
+  fromPath?: string | null,
+  isPlatformAdmin = false
 ): string {
   if (!user) {
     return '/auth/login';
@@ -50,8 +78,11 @@ export function getPostSignInRedirect(
     return fromPath;
   }
 
-  // 4. Default Authenticated Destination -> Active Role Workspace Dashboard
-  return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+  // Platform admin is a separate custom-claim privilege, not a public persona.
+  if (isPlatformAdmin) return ROLE_DEFINITIONS.admin.homeRoute;
+
+  // 4. Default Authenticated Destination -> Immutable Public Persona Workspace
+  return getPrimaryPersonaHomeRoute(profile, activeRole);
 }
 
 /**
@@ -61,7 +92,8 @@ export function getPostSignInRedirect(
 export function getLandingPageRedirect(
   user: RouteUserSnapshot | null,
   profile: UserProfile | null,
-  activeRole: GigLinkRole = 'talent'
+  activeRole: GigLinkRole = 'talent',
+  isPlatformAdmin = false
 ): string | null {
   if (!user) {
     return null; // Render Public Ecosystem Portal
@@ -77,8 +109,11 @@ export function getLandingPageRedirect(
     return '/onboarding';
   }
 
-  // Fully authenticated & verified user visiting root landing page -> Dashboard
-  return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+  // Platform admin is a separate custom-claim privilege, not a public persona.
+  if (isPlatformAdmin) return ROLE_DEFINITIONS.admin.homeRoute;
+
+  // Fully authenticated & verified user visiting root landing page -> Persona Dashboard
+  return getPrimaryPersonaHomeRoute(profile, activeRole);
 }
 
 /**

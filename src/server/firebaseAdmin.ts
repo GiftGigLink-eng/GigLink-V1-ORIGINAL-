@@ -5,7 +5,7 @@
  * 1. Strictly server-side (Node.js runtime). Never imported into browser bundles.
  * 2. Uses Google Application Default Credentials (ADC) provided by the Cloud Run runtime environment.
  * 3. Never requires or stores a private service-account JSON key file in the repository.
- * 4. Explicitly targets the canonical Firebase project: 'giglink-bf27b' (default database).
+ * 4. Targets production by default; isolated staging is permitted only through explicit, matching environment settings.
  * 5. Provides read-only querying capability for privileged backend aggregation (e.g. CEO metrics).
  */
 
@@ -14,7 +14,26 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { getAuth, Auth } from 'firebase-admin/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const STAGING_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
+
 export function getTargetProjectId(): string {
+  const target = process.env.GIGLINK_FIREBASE_TARGET;
+  if (target && target !== 'production' && target !== 'staging') {
+    throw new Error('GIGLINK_FIREBASE_TARGET must be either production or staging.');
+  }
+
+  if (target === 'staging') {
+    const configuredProject = process.env.GIGLINK_FIREBASE_PROJECT_ID || STAGING_FIREBASE_PROJECT_ID;
+    if (configuredProject !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: configured project does not match the approved GigLink staging project.');
+    }
+    if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: GCLOUD_PROJECT does not match the staging project.');
+    }
+    return STAGING_FIREBASE_PROJECT_ID;
+  }
+
+  // Preserve the existing production behavior unless staging is explicitly selected.
   return process.env.GCLOUD_PROJECT || firebaseConfig.projectId || 'giglink-bf27b';
 }
 
@@ -25,11 +44,15 @@ let adminAuth: Auth | null = null;
 export function getAdminApp(): App {
   if (!adminApp) {
     const existingApps = getApps();
+    const targetProjectId = getTargetProjectId();
     if (existingApps.length > 0) {
       adminApp = existingApps[0];
+      if (adminApp.options.projectId !== targetProjectId) {
+        throw new Error('Firebase Admin SDK refused: initialized app project does not match the selected Firebase target.');
+      }
     } else {
       adminApp = initializeApp({
-        projectId: getTargetProjectId(),
+        projectId: targetProjectId,
       });
     }
   }

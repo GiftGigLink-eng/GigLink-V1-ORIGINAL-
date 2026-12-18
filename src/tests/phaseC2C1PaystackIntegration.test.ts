@@ -650,21 +650,19 @@ export async function runPhaseC2C1Tests(): Promise<{ passed: number; total: numb
       data: { status: false, message: 'Insufficient balance in Paystack account' },
     };
   });
-  let threwPayoutInsufficient = false;
-  try {
-    await adapter.executePayout({
-      contractId: baseContract.id,
-      milestoneId: baseMilestone.id,
-      amount: 950,
-      currency: 'NGN',
-      talentId: baseContract.talentId,
-      destinationAccountReference: 'RCP_test_12345',
-    });
-  } catch (err: any) {
-    threwPayoutInsufficient = true;
-    assert(err.message.includes('Insufficient balance'), 'Test 23: Insufficient balance message propagated');
-  }
-  assert(threwPayoutInsufficient, 'Test 23: Payout provider rejection handled cleanly');
+  const payoutFailure = await adapter.executePayout({
+    contractId: baseContract.id,
+    milestoneId: baseMilestone.id,
+    amount: 950,
+    currency: 'NGN',
+    talentId: baseContract.talentId,
+    destinationAccountReference: 'RCP_test_12345',
+  });
+  assert(
+    payoutFailure.status === 'failed' &&
+      payoutFailure.error?.includes('Insufficient balance'),
+    'Test 23: Payout provider rejection is returned as a failed payout with a safe provider reason'
+  );
 
   // Test 24: Payout reversal webhook handling via recordMilestonePayoutFailure
   const reversedContract: GigLinkContract = {

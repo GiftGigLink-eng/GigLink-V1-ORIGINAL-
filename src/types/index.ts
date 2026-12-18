@@ -145,6 +145,8 @@ export interface UserProfile {
   activeRole?: GigLinkRole;
   allowedRoles?: GigLinkRole[];
   activePersona: UserPersona;
+  /** Immutable canonical identity, assigned when onboarding is completed. */
+  primaryPersona?: UserPersona;
   availablePersonas: UserPersona[];
   organizationId?: string; // If associated with a company or institution
   onboardingCompleted?: boolean;

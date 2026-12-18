@@ -117,8 +117,8 @@ export class MockPaymentAdapter implements PaymentAdapter {
     const stableRef =
       params.payoutReference ||
       (params.attempt && params.attempt > 1
-        ? `pstk_trf_${params.contractId}_${params.milestoneId}_att${params.attempt}`
-        : `pstk_trf_${params.contractId}_${params.milestoneId}`);
+        ? `test_payout_${params.contractId}_${params.milestoneId}_att${params.attempt}`
+        : `test_payout_${params.contractId}_${params.milestoneId}`);
 
     if (this.simulatePayoutTimeout) {
       return {
@@ -147,7 +147,7 @@ export class MockPaymentAdapter implements PaymentAdapter {
     const found = this.executedPayouts.find(
       (p) =>
         p.payoutReference === reference ||
-        `pstk_trf_${p.contractId}_${p.milestoneId}` === reference
+        `test_payout_${p.contractId}_${p.milestoneId}` === reference
     );
 
     if (this.simulatePayoutFailureReason) {
