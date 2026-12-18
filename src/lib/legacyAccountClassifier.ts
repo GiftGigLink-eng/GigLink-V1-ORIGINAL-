@@ -131,7 +131,9 @@ export function classifyLegacyAccount(input: LegacyClassificationInput): LegacyC
       : aliasAdmin ? 'review_only' : 'none';
   const organizationType = org?.type === 'company' || org?.type === 'institution' ? org.type : null;
 
-  const canonicalEvidence = [primary, active, passportPersona, publicPersona].filter(
+  // Public Passport is a sanitized projection, not identity or migration authority.
+  // It may be noted for review, but it must never create an identity conflict.
+  const canonicalEvidence = [primary, active, passportPersona].filter(
     (value): value is CanonicalPersona => value !== null
   );
   const identityConflict = canonicalEvidence.some((value) => value !== canonicalEvidence[0]);
