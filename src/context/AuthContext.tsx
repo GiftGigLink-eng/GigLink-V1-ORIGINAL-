@@ -17,7 +17,7 @@ import {
   applyActionCode,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc, onSnapshot, getDoc } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, getDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -812,9 +812,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      await setDoc(orgRef, orgDoc);
-
-      await setDoc(
+      // Commit the canonical identity and pending organization together. Firestore
+      // rules validate the organization against the post-batch user identity.
+      const batch = writeBatch(db);
+      batch.set(
         userRef,
         {
           activePersona: primaryPersona,
@@ -826,6 +827,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         { merge: true }
       );
+      batch.set(orgRef, orgDoc);
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `organizations/${orgId}`);
     }
