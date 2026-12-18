@@ -45,14 +45,14 @@ function arrayStrings(fields: any, key: string): string[] | undefined {
   if (!Array.isArray(values)) return undefined;
   return values.map((item: any) => item?.stringValue).filter((item: unknown): item is string => typeof item === "string");
 }
-async function getJson(url: string): Promise<any> {
+async function getJson(url: string, source: string): Promise<any> {
   const response = await fetch(url, {
     method: "GET",
     headers: { Authorization: `Bearer ${API_TOKEN}`, Accept: "application/json" },
   });
   if (!response.ok) {
     // Do not print response bodies: they can contain project or account details.
-    throw new Error(`Google API request failed with HTTP ${response.status}.`);
+    throw new Error(`${source} request failed with HTTP ${response.status}.`);
   }
   return response.json();
 }
@@ -64,7 +64,7 @@ async function* firestoreDocuments(collection: string): AsyncGenerator<any> {
     );
     url.searchParams.set("pageSize", "1000");
     if (pageToken) url.searchParams.set("pageToken", pageToken);
-    const page = await getJson(url.toString());
+    const page = await getJson(url.toString(), `Firestore collection "${collection}"`);
     for (const document of page.documents ?? []) yield document;
     pageToken = page.nextPageToken;
   } while (pageToken);
@@ -121,7 +121,7 @@ async function inventoryAuthUsers(): Promise<{ total: number; disabled: number }
     const url = new URL(`https://identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:batchGet`);
     url.searchParams.set("maxResults", "1000");
     if (pageToken) url.searchParams.set("nextPageToken", pageToken);
-    const page = await getJson(url.toString());
+    const page = await getJson(url.toString(), "Firebase Authentication account listing");
     const users = Array.isArray(page.users) ? page.users : [];
     total += users.length;
     disabled += users.filter((user: any) => user.disabled === true).length;
