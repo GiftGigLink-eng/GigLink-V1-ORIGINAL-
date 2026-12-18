@@ -362,7 +362,8 @@ service cloud.firestore {
                           incoming().activePersona == existing().activePersona &&
                           (!('activeRole' in existing()) || incoming().activeRole == existing().activeRole) &&
                           (!('allowedRoles' in existing()) || incoming().allowedRoles == existing().allowedRoles) &&
-                          (!('availablePersonas' in existing()) || incoming().availablePersonas == existing().availablePersonas))) &&
+                          (!('availablePersonas' in existing()) || incoming().availablePersonas == existing().availablePersonas) &&
+                          (!('role' in existing()) || incoming().role == existing().role))) &&
                         // primaryPersona can be assigned only once, during first onboarding completion.
                         (!('primaryPersona' in existing()) ||
                          incoming().primaryPersona == existing().primaryPersona ||
