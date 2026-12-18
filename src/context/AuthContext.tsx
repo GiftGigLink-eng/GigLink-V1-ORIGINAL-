@@ -333,7 +333,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // atomically without ever replacing an existing profile or passport.
       unsubUser = onSnapshot(
         userRef,
-        async (docSnap) => {
+        async () => {
           if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
 
           const now = new Date().toISOString();
