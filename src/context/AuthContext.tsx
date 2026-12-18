@@ -96,6 +96,9 @@ interface AuthContextType {
   activePersona: UserPersona;
   isTokenAdmin: boolean;
   loading: boolean;
+  profileLoadStatus: 'idle' | 'loading' | 'ready' | 'error';
+  profileLoadError: string | null;
+  retryProfileLoad: () => void;
   firestoreConnected: boolean;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (email: string, pass: string, displayName: string) => Promise<void>;
@@ -208,6 +211,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeRole, setActiveRole] = useState<GigLinkRole>('talent');
   const [activePersona, setActivePersona] = useState<UserPersona>('learner');
   const [loading, setLoading] = useState(true);
+  const [profileLoadStatus, setProfileLoadStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const [profileRetryKey, setProfileRetryKey] = useState(0);
+  const retryProfileLoad = () => setProfileRetryKey((current) => current + 1);
   const [firestoreConnected, setFirestoreConnected] = useState(false);
   const [isTokenAdmin, setIsTokenAdmin] = useState(false);
 
@@ -263,6 +270,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubUser: (() => void) | null = null;
     let unsubPassport: (() => void) | null = null;
+    let profileTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const cleanupListeners = () => {
       if (unsubUser) {
@@ -273,6 +281,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unsubPassport();
         unsubPassport = null;
       }
+      if (profileTimeout) {
+        clearTimeout(profileTimeout);
+        profileTimeout = null;
+      }
     };
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -282,10 +294,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!currentUser) {
         setProfile(null);
         setPassport(null);
+        setProfileLoadStatus('idle');
+        setProfileLoadError(null);
         setIsTokenAdmin(false);
         setLoading(false);
         return;
       }
+
+      setLoading(true);
+      setProfileLoadStatus('loading');
+      setProfileLoadError(null);
 
       // Check for cryptographic admin claim in token
       currentUser
@@ -303,6 +321,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userRef = doc(db, 'users', currentUser.uid);
       const passportRef = doc(db, 'trustPassports', currentUser.uid);
 
+      // Bound profile hydration so a silent Firestore listener cannot leave route guards spinning forever.
+      profileTimeout = setTimeout(() => {
+        if (auth.currentUser?.uid !== currentUser.uid) return;
+        setProfileLoadStatus('error');
+        setProfileLoadError('We could not load your account profile. Your sign-in is still active. Check your connection and try again.');
+        setLoading(false);
+      }, 15000);
+
       // Listen to User Profile updates
       unsubUser = onSnapshot(
         userRef,
@@ -315,6 +341,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
             setActiveRole(derivedRole);
             setActivePersona(data.primaryPersona || data.activePersona || mapRoleToPersona(derivedRole));
+            if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+            setProfileLoadStatus('ready');
+            setProfileLoadError(null);
           } else {
             // Initialize default profile for new user - strictly canonical roles only
             const newProfile: UserProfile = {
@@ -359,8 +388,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             try {
               await setDoc(userRef, newProfile);
               await setDoc(passportRef, defaultPassport);
+              if (auth.currentUser?.uid === currentUser.uid) {
+                if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+                setProfile(newProfile);
+                setProfileLoadStatus('ready');
+                setProfileLoadError(null);
+              }
             } catch (err) {
               if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+                setProfileLoadStatus('error');
+                setProfileLoadError('Your account exists, but its profile could not be initialized. Please retry.');
                 handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`);
               }
             }
@@ -380,9 +417,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               error?.code === 'unavailable'
             ) {
               console.warn(`[AuthContext] Firestore listener offline/reconnecting for users/${currentUser.uid}:`, errMsg);
+              setProfileLoadStatus('error');
+              setProfileLoadError('We could not reach your account profile. Your sign-in is still active. Please retry when your connection is available.');
+              if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
               setLoading(false);
               return;
             }
+            setProfileLoadStatus('error');
+            setProfileLoadError('Your account profile could not be loaded. Please retry.');
+            if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+            setLoading(false);
             handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
           }
         }
@@ -463,7 +507,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, []);
+  }, [profileRetryKey]);
 
   const signInWithGoogle = async () => {
     try {
@@ -1267,6 +1311,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activePersona,
         isTokenAdmin,
         loading,
+        profileLoadStatus,
+        profileLoadError,
+        retryProfileLoad,
         firestoreConnected,
         signInWithGoogle,
         signUpWithEmail,
