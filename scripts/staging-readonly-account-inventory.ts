@@ -102,7 +102,9 @@ async function inventoryOrganizations(): Promise<any> {
       stringField(fields, "type") ?? stringField(fields, "organizationType"),
       ["company", "institution"],
     ));
-    const verified = boolField(fields, "isVerified");
+    // The canonical organization schema and Firestore rules use verifiedStatus.
+    // Keep isVerified as a legacy fallback for older documents.
+    const verified = boolField(fields, "verifiedStatus") ?? boolField(fields, "isVerified");
     increment(verification, verified === undefined ? "missing_or_other" : verified ? "verified" : "unverified");
     const key = [
       arrayPresent(fields, "adminUserIds") ? "adminUserIds" : "",
