@@ -315,5 +315,49 @@ export async function runAuthNavigationSecurityTests(): Promise<TestResult> {
 
   console.log(`Auth Navigation Suite: ${passed}/${total} assertions passed.\n`);
 
+  // -----------------------------------------------------------------
+  // 5. CANONICAL PRIMARY PERSONA ROUTING
+  // -----------------------------------------------------------------
+
+  const completedPartnerProfile: UserProfile = {
+    ...completedTalentProfile,
+    uid: 'user_partner_5',
+    activePersona: 'partner',
+    primaryPersona: 'partner',
+    activeRole: 'talent',
+    allowedRoles: ['talent'],
+    availablePersonas: ['partner'],
+  };
+
+  const completedOrganizationProfile: UserProfile = {
+    ...completedEnterpriseProfile,
+    primaryPersona: 'organization_admin',
+  };
+
+  assert(
+    'NAV-20: Partner default destination does not silently route to Learner workspace',
+    getPostSignInRedirect(verifiedUser, completedPartnerProfile, 'talent') === '/profile'
+  );
+
+  assert(
+    'NAV-21: Organization Admin default destination follows canonical organization identity',
+    getPostSignInRedirect(verifiedUser, completedOrganizationProfile, 'enterprise') === '/enterprise/dashboard'
+  );
+
+  assert(
+    'NAV-22: Claim-authorized platform admin remains routed to the separate admin console',
+    getPostSignInRedirect(verifiedUser, completedOrganizationProfile, 'admin') === '/admin/dashboard'
+  );
+
+  const completedLearnerWithPrimary: UserProfile = {
+    ...completedTalentProfile,
+    primaryPersona: 'learner',
+  };
+
+  assert(
+    'NAV-23: Canonical Learner identity resolves to Learner workspace',
+    getLandingPageRedirect(verifiedUser, completedLearnerWithPrimary, 'creator') === '/talent/dashboard'
+  );
+
   return { total, passed, failed, details };
 }
