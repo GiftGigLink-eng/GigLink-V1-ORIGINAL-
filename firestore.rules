@@ -65,6 +65,10 @@ service cloud.firestore {
              data.activePersona is string &&
              (data.activePersona == 'learner' || data.activePersona == 'partner' ||
               data.activePersona == 'client' || data.activePersona == 'organization_admin') &&
+             (!('primaryPersona' in data) ||
+              (data.primaryPersona is string &&
+               (data.primaryPersona == 'learner' || data.primaryPersona == 'partner' ||
+                data.primaryPersona == 'client' || data.primaryPersona == 'organization_admin'))) &&
              (!('photoURL' in data) || data.photoURL == null || isValidPhotoUrl(data.photoURL));
     }
 
@@ -334,6 +338,16 @@ service cloud.firestore {
                        isAdmin() ||
                        (isOwner(userId) && isValidUser(incoming()) &&
                         incoming().uid == existing().uid &&
+                        // A completed account cannot change its selected persona or completion state.
+                        (!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true ||
+                         (incoming().onboardingCompleted == true &&
+                          incoming().activePersona == existing().activePersona)) &&
+                        // primaryPersona can be assigned only once, during first onboarding completion.
+                        (!('primaryPersona' in existing()) ||
+                         incoming().primaryPersona == existing().primaryPersona ||
+                         (existing().onboardingCompleted != true &&
+                          incoming().onboardingCompleted == true &&
+                          incoming().primaryPersona == incoming().activePersona)) &&
                         (!('identityVerified' in incoming()) ||
                          (!('identityVerified' in existing()) && incoming().identityVerified == false) ||
                          incoming().identityVerified == existing().identityVerified) &&
@@ -428,7 +442,12 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
                        (request.auth.uid in incoming().adminUserIds || isAdmin());
       allow update: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
-                       (request.auth.uid in existing().adminUserIds || isAdmin());
+                       (isAdmin() ||
+                        (request.auth.uid in existing().adminUserIds &&
+                         incoming().adminUserIds == existing().adminUserIds &&
+                         incoming().memberUserIds == existing().memberUserIds &&
+                         incoming().verifiedStatus == existing().verifiedStatus &&
+                         incoming().createdAt == existing().createdAt));
       allow delete: if isSignedIn() && isValidId(orgId) &&
                        (request.auth.uid in existing().adminUserIds || isAdmin());
     }
