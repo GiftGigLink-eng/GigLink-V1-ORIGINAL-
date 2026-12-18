@@ -15,11 +15,18 @@ export async function runLegacyPrivilegeClassificationTests() {
   const profileVerifier = classifyLegacyAccount({ user: { uid: 'u2', role: 'verifier' } });
   assert('Profile verifier role alone requires review', profileVerifier.platformPrivilege.status === 'review_required');
 
-  const customAdmin = classifyLegacyAccount({ auth: { exists: true, customClaims: { role: 'admin' } } });
-  assert('Trusted Firebase Auth admin custom claim is represented separately', customAdmin.platformPrivilege.status === 'confirmed_admin');
+  const unverifiedAdmin = classifyLegacyAccount({ auth: { exists: true, customClaims: { role: 'admin' } } });
+  assert('Claim-shaped data without trusted-source attestation cannot prove admin privilege', unverifiedAdmin.platformPrivilege.status === 'review_required');
 
-  const customVerifier = classifyLegacyAccount({ auth: { exists: true, customClaims: { verifier: true } } });
-  assert('Trusted Firebase Auth verifier custom claim is represented separately', customVerifier.platformPrivilege.status === 'confirmed_verifier');
+  const customAdmin = classifyLegacyAccount({
+    auth: { exists: true, customClaims: { role: 'admin' }, customClaimsSource: 'firebase_admin_sdk' },
+  });
+  assert('Firebase Admin SDK admin custom claim is represented separately', customAdmin.platformPrivilege.status === 'confirmed_admin');
+
+  const customVerifier = classifyLegacyAccount({
+    auth: { exists: true, customClaims: { verifier: true }, customClaimsSource: 'firebase_admin_sdk' },
+  });
+  assert('Firebase Admin SDK verifier custom claim is represented separately', customVerifier.platformPrivilege.status === 'confirmed_verifier');
 
   const misleadingAllowedRole = classifyLegacyAccount({
     user: { uid: 'u5', primaryPersona: 'learner', activePersona: 'learner', allowedRoles: ['admin'], onboardingCompleted: true },
