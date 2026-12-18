@@ -177,6 +177,22 @@ export async function runFirestoreIdentityRulesSuite(): Promise<{ total: number;
       updateDoc(doc(orgDb, 'organizations', 'org_identity_04'), {
         verifiedStatus: true,
       }), false);
+    await check('Pending organization cannot publish organization opportunities', () =>
+      setDoc(doc(orgDb, 'opportunities', 'opp_pending_org_04'), {
+        ...opportunityPayload(orgUid),
+        organizationId: 'org_identity_04',
+      }), false);
+
+    const platformAdminDb = env.authenticatedContext('identity_platform_admin', { role: 'admin' }).firestore();
+    await check('Platform admin custom claim can complete organization verification', () =>
+      updateDoc(doc(platformAdminDb, 'organizations', 'org_identity_04'), {
+        verifiedStatus: true,
+      }), true);
+    await check('Verified Organization Admin can publish for its own organization', () =>
+      setDoc(doc(orgDb, 'opportunities', 'opp_verified_org_04'), {
+        ...opportunityPayload(orgUid),
+        organizationId: 'org_identity_04',
+      }), true);
   } finally {
     await env.cleanup();
   }
