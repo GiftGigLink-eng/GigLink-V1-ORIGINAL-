@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 
 export const OfflineBanner: React.FC = () => {
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);

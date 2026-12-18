@@ -17,7 +17,7 @@ import {
   applyActionCode,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc, onSnapshot, getDoc } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -39,7 +39,8 @@ import {
   IdentityDocumentType,
   IdentityVerificationSubmission,
 } from '../types';
-import { handleFirestoreError, OperationType } from '../lib/firebaseErrors';
+import { classifyFirestoreError, handleFirestoreError, OperationType } from '../lib/firebaseErrors';
+import { AuthHydrationStatus, buildDefaultPassport, buildDefaultProfile } from '../lib/authHydration';
 import { getSkillByName } from '../lib/catalogue/skills';
 import { sanitizeStructuredLocation } from '../lib/catalogue/locations';
 import {
@@ -80,6 +81,9 @@ export function getAuthErrorMessage(error: any): string {
     }
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is disabled in your Firebase project settings. Please enable Email/Password in the Firebase Console (Authentication > Sign-in method) or sign in with Google.';
+    case 'auth/network-request-failed':
+    case 'auth/timeout':
+      return 'Firebase Authentication could not be reached. Check the Firebase service/network connection and try again.';
     default:
       return error.message || 'Authentication failed. Please try again.';
   }
@@ -95,6 +99,9 @@ interface AuthContextType {
   activePersona: UserPersona;
   loading: boolean;
   firestoreConnected: boolean;
+  profileHydrationStatus: AuthHydrationStatus;
+  profileHydrationError: string | null;
+  retryProfileHydration: () => void;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (email: string, pass: string, displayName: string) => Promise<void>;
   signInWithEmail: (email: string, pass: string) => Promise<void>;
@@ -208,6 +215,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [firestoreConnected, setFirestoreConnected] = useState(false);
   const [isTokenAdmin, setIsTokenAdmin] = useState(false);
+  const [profileHydrationStatus, setProfileHydrationStatus] = useState<AuthHydrationStatus>('loading');
+  const [profileHydrationError, setProfileHydrationError] = useState<string | null>(null);
+  const [profileHydrationRetry, setProfileHydrationRetry] = useState(0);
 
   // Compute dual-read unified profile data whenever user, profile, or passport changes
   const unifiedProfile = user
@@ -261,6 +271,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubUser: (() => void) | null = null;
     let unsubPassport: (() => void) | null = null;
+    let hydrationTimer: ReturnType<typeof setTimeout> | null = null;
+    let bootstrapInFlight = false;
+    let bootstrapAttempted = false;
+    let profileReady = false;
+    let publicSyncInFlight = false;
+    let publicSyncSignature = '';
+    let privateDeleteSignature = '';
 
     const cleanupListeners = () => {
       if (unsubUser) {
@@ -273,6 +290,88 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
+    const clearHydrationTimer = () => {
+      if (hydrationTimer) {
+        clearTimeout(hydrationTimer);
+        hydrationTimer = null;
+      }
+    };
+
+    const markHydrationRecovery = (error: unknown, operation: OperationType) => {
+      clearHydrationTimer();
+      const classification = classifyFirestoreError(error, operation);
+      setProfileHydrationStatus('recovering');
+      setProfileHydrationError(
+        classification.category === 'network'
+          ? 'Your profile could not be loaded because Firestore is temporarily unavailable. The authentication session is still active.'
+          : classification.category === 'authorization'
+            ? 'Your profile is not accessible with the current account permissions.'
+            : classification.userFacingMessage
+      );
+      setLoading(false);
+    };
+
+    const ensureProfileBootstrap = async (currentUser: FirebaseUser) => {
+      if (bootstrapInFlight || bootstrapAttempted) return;
+      bootstrapInFlight = true;
+      bootstrapAttempted = true;
+
+      const userRef = doc(db, 'users', currentUser.uid);
+      const passportRef = doc(db, 'trustPassports', currentUser.uid);
+
+      try {
+        const result = await runTransaction(db, async (transaction) => {
+          const [profileSnap, passportSnap] = await Promise.all([
+            transaction.get(userRef),
+            transaction.get(passportRef),
+          ]);
+          const existingProfile = profileSnap.exists()
+            ? (profileSnap.data() as UserProfile)
+            : undefined;
+          const existingPassport = passportSnap.exists()
+            ? (passportSnap.data() as TrustPassport)
+            : undefined;
+
+          const merged = {
+            profile: existingProfile || buildDefaultProfile(currentUser),
+            passport: existingPassport || buildDefaultPassport(currentUser),
+            profileCreated: !existingProfile,
+            passportCreated: !existingPassport,
+          };
+
+          if (merged.profileCreated) {
+            transaction.set(userRef, merged.profile);
+          }
+          if (merged.passportCreated) {
+            transaction.set(passportRef, merged.passport);
+          }
+          return merged;
+        });
+
+        if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+        setProfile(result.profile);
+        setPassport(result.passport);
+
+        const rawRole = (result.profile.activeRole as string) === 'client'
+          ? 'creator'
+          : result.profile.activeRole;
+        const derivedRole = rawRole || mapPersonaToRole(result.profile.activePersona);
+        setActiveRole(derivedRole);
+        setActivePersona(result.profile.activePersona || mapRoleToPersona(derivedRole));
+        profileReady = true;
+        setProfileHydrationStatus('ready');
+        setProfileHydrationError(null);
+        setLoading(false);
+        clearHydrationTimer();
+      } catch (error) {
+        if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+          markHydrationRecovery(error, OperationType.WRITE);
+        }
+      } finally {
+        bootstrapInFlight = false;
+      }
+    };
+
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       cleanupListeners();
 
@@ -281,9 +380,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProfile(null);
         setPassport(null);
         setIsTokenAdmin(false);
+        setProfileHydrationStatus('ready');
+        setProfileHydrationError(null);
         setLoading(false);
+        clearHydrationTimer();
         return;
       }
+
+      bootstrapInFlight = false;
+      bootstrapAttempted = false;
+      profileReady = false;
+      publicSyncInFlight = false;
+      publicSyncSignature = '';
+      privateDeleteSignature = '';
+      setProfile(null);
+      setPassport(null);
+      setProfileHydrationStatus('loading');
+      setProfileHydrationError(null);
+      setLoading(true);
+      clearHydrationTimer();
+      hydrationTimer = setTimeout(() => {
+        if (!profileReady && auth.currentUser?.uid === currentUser.uid) {
+          setProfileHydrationStatus('recovering');
+          setProfileHydrationError(
+            'Profile hydration timed out. Your authentication session is preserved; retry profile recovery.'
+          );
+          setLoading(false);
+        }
+      }, 12_000);
 
       // Check for cryptographic admin claim in token
       currentUser
@@ -304,7 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Listen to User Profile updates
       unsubUser = onSnapshot(
         userRef,
-        async (docSnap) => {
+        (docSnap) => {
           if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
           if (docSnap.exists()) {
             const data = docSnap.data() as UserProfile;
@@ -313,75 +437,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
             setActiveRole(derivedRole);
             setActivePersona(data.activePersona || mapRoleToPersona(derivedRole));
+            profileReady = true;
+            setProfileHydrationStatus('ready');
+            setProfileHydrationError(null);
+            setLoading(false);
+            clearHydrationTimer();
           } else {
-            // Initialize default profile for new user - strictly canonical roles only
-            const newProfile: UserProfile = {
-              uid: currentUser.uid,
-              email: currentUser.email || '',
-              displayName: currentUser.displayName || 'New User',
-              photoURL: currentUser.photoURL || '',
-              activeRole: 'talent',
-              allowedRoles: ['talent', 'creator', 'enterprise'],
-              activePersona: 'learner',
-              availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
-              onboardingCompleted: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
-
-            const defaultPassport: TrustPassport = {
-              id: currentUser.uid,
-              userId: currentUser.uid,
-              headline: 'Aspiring Professional on GigLink',
-              bio: 'Building skills, verifying credentials, and creating verifiable proof of capabilities.',
-              location: '',
-              locationVerificationStatus: 'self_declared',
-              identityVerified: false,
-              isPublic: false, // Default to private for new users
-              skills: [],
-              projects: [],
-              certificates: [],
-              education: [],
-              workHistory: [],
-              reviews: [],
-              metrics: {
-                verificationScore: 0,
-                completedProjectsCount: 0,
-                verifiedSkillsCount: 0,
-                endorsementsCount: 0,
-                activeStreakDays: 1,
-              },
-              updatedAt: new Date().toISOString(),
-            };
-
-            try {
-              await setDoc(userRef, newProfile);
-              await setDoc(passportRef, defaultPassport);
-            } catch (err) {
-              if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-                handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`);
-              }
-            }
+            void ensureProfileBootstrap(currentUser);
           }
-          setLoading(false);
         },
         (error) => {
-          // If auth state has changed or user signed out, gracefully ignore stale listener callbacks
           if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-            const errMsg = error?.message || String(error);
-            if (
-              errMsg.includes('the client is offline') ||
-              errMsg.includes('backend') ||
-              errMsg.includes('closing') ||
-              errMsg.includes('hidden') ||
-              errMsg.includes('Database is closing') ||
-              error?.code === 'unavailable'
-            ) {
-              console.warn(`[AuthContext] Firestore listener offline/reconnecting for users/${currentUser.uid}:`, errMsg);
-              setLoading(false);
-              return;
-            }
-            handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
+            markHydrationRecovery(error, OperationType.GET);
           }
         }
       );
@@ -389,53 +456,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Listen to Trust Passport updates and mirror to sanitized publicTrustPassports if isPublic
       unsubPassport = onSnapshot(
         passportRef,
-        async (docSnap) => {
+        (docSnap) => {
           if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
           if (docSnap.exists()) {
             const currentPass = docSnap.data() as TrustPassport;
             setPassport(currentPass);
 
-            // Synchronize public projection via server-authoritative endpoint
             const publicPassportRef = doc(db, 'publicTrustPassports', currentUser.uid);
             if (currentPass.isPublic === true) {
+              const syncSignature = `${currentUser.uid}:${currentPass.updatedAt || ''}:public`;
+              if (publicSyncInFlight || publicSyncSignature === syncSignature) return;
+              publicSyncInFlight = true;
+              publicSyncSignature = syncSignature;
               try {
-                // Authoritative recalculation and public projection write strictly managed by server
-                const serverSync = await requestAuthoritativeTrustRecalculation(currentUser.uid);
-                if (!serverSync.success) {
-                  console.warn(
-                    '[TrustSync] Authoritative public passport synchronization deferred/failed:',
-                    serverSync.error
-                  );
-                }
-              } catch (syncErr) {
-                console.error('Failed to sync public passport projection:', syncErr);
+                void requestAuthoritativeTrustRecalculation(currentUser.uid)
+                  .finally(() => {
+                    publicSyncInFlight = false;
+                  });
+              } catch {
+                publicSyncInFlight = false;
               }
             } else {
-              // If private, ensure public document is deleted
+              const deleteSignature = `${currentUser.uid}:${currentPass.updatedAt || ''}:private`;
+              if (privateDeleteSignature === deleteSignature) return;
+              privateDeleteSignature = deleteSignature;
               try {
-                await deleteDoc(publicPassportRef);
-              } catch (delErr) {
-                // Ignore if not present
+                void deleteDoc(publicPassportRef).catch(() => undefined);
+              } catch {
+                // Public projection deletion is best-effort.
               }
             }
+          } else {
+            void ensureProfileBootstrap(currentUser);
           }
         },
         (error) => {
-          // If auth state has changed or user signed out, gracefully ignore stale listener callbacks
           if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-            const errMsg = error?.message || String(error);
-            if (
-              errMsg.includes('the client is offline') ||
-              errMsg.includes('backend') ||
-              errMsg.includes('closing') ||
-              errMsg.includes('hidden') ||
-              errMsg.includes('Database is closing') ||
-              error?.code === 'unavailable'
-            ) {
-              console.warn(`[AuthContext] Firestore listener offline/reconnecting for trustPassports/${currentUser.uid}:`, errMsg);
-              return;
-            }
-            handleFirestoreError(error, OperationType.GET, `trustPassports/${currentUser.uid}`);
+            markHydrationRecovery(error, OperationType.GET);
           }
         }
       );
@@ -460,8 +517,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cleanupListeners();
       unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);
+      clearHydrationTimer();
     };
-  }, []);
+  }, [profileHydrationRetry]);
 
   const signInWithGoogle = async () => {
     try {
@@ -481,7 +539,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       if (cred.user) {
-        await updateProfile(cred.user, { displayName });
+        try {
+          await updateProfile(cred.user, { displayName });
+        } catch (profileError) {
+          console.warn('[AuthContext] Firebase Auth display-name update failed after account creation:', profileError);
+        }
         try {
           await sendEmailVerification(cred.user);
         } catch (e) {
@@ -650,6 +712,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     await firebaseSignOut(auth);
+  };
+
+  const retryProfileHydration = () => {
+    setLoading(true);
+    setProfileHydrationStatus('loading');
+    setProfileHydrationError(null);
+    setProfileHydrationRetry((value) => value + 1);
   };
 
   const switchRole = async (newRole: GigLinkRole) => {
@@ -1315,6 +1384,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activePersona,
         loading,
         firestoreConnected,
+        profileHydrationStatus,
+        profileHydrationError,
+        retryProfileHydration,
         signInWithGoogle,
         signUpWithEmail,
         signInWithEmail,

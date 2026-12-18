@@ -418,7 +418,10 @@ async function startServer() {
       const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
 
       let oobCode: string | undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
+      const firebaseApiKey =
+        process.env.VITE_FIREBASE_API_KEY ||
+        process.env.FIREBASE_API_KEY ||
+        (firebaseConfig as any)?.apiKey;
 
       if (idToken && firebaseApiKey) {
         try {
@@ -487,7 +490,10 @@ async function startServer() {
 
       const authHeader = req.headers.authorization;
       const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
+      const firebaseApiKey =
+        process.env.VITE_FIREBASE_API_KEY ||
+        process.env.FIREBASE_API_KEY ||
+        (firebaseConfig as any)?.apiKey;
       let effectiveOobCode = verifyResult.oobCode;
 
       if (!effectiveOobCode && idToken && firebaseApiKey) {

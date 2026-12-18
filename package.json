@@ -9,7 +9,7 @@
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
-    "test": "vitest run src/test/transcript.test.ts && tsx src/tests/runAllPhases.ts",
+    "test": "NODE_ENV=test vitest run src/test/transcript.test.ts src/test/authHydration.test.ts && NODE_ENV=test tsx src/tests/runAllPhases.ts",
     "test:emulator": "firebase emulators:exec --only firestore \"npx tsx src/tests/firestoreEmulatorPayments.test.ts\""
   },
   "dependencies": {
