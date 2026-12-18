@@ -618,7 +618,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
     const canonicalPersona = normalizeCanonicalPersona(newPersona);
-    if (!['learner', 'partner', 'client', 'organization_admin'].includes(canonicalPersona)) {
+    if (canonicalPersona !== 'learner' && canonicalPersona !== 'partner' && canonicalPersona !== 'client' && canonicalPersona !== 'organization_admin') {
       throw new Error('A valid GigLink identity is required.');
     }
     const mappedRole = mapPersonaToRole(canonicalPersona);
@@ -663,7 +663,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) throw new Error('User must be authenticated to complete onboarding.');
     if (profile?.onboardingCompleted === true) throw new Error('Onboarding has already been completed. Primary identity is locked.');
     const primaryPersona = normalizeCanonicalPersona(data.persona);
-    if (!['learner', 'partner', 'client'].includes(primaryPersona)) throw new Error('Individual onboarding requires a Learner, Partner, or Client identity.');
+    if (primaryPersona !== 'learner' && primaryPersona !== 'partner' && primaryPersona !== 'client') throw new Error('Individual onboarding requires a Learner, Partner, or Client identity.');
     const userRef = doc(db, 'users', user.uid);
     const passportRef = doc(db, 'trustPassports', user.uid);
 
