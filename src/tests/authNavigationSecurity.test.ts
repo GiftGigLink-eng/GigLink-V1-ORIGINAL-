@@ -227,7 +227,7 @@ export async function runAuthNavigationSecurityTests(): Promise<TestResult> {
   );
 
   // 3.4 Admin user post-sign-in -> /admin/dashboard
-  const postSignInAdmin = getPostSignInRedirect(verifiedUser, completedAdminProfile, 'admin');
+  const postSignInAdmin = getPostSignInRedirect(verifiedUser, completedAdminProfile, 'admin', undefined, true);
   assert(
     'NAV-12: Verified Admin user post-sign-in routes directly to /admin/dashboard',
     postSignInAdmin === '/admin/dashboard',
@@ -346,7 +346,12 @@ export async function runAuthNavigationSecurityTests(): Promise<TestResult> {
 
   assert(
     'NAV-22: Claim-authorized platform admin remains routed to the separate admin console',
-    getPostSignInRedirect(verifiedUser, completedOrganizationProfile, 'admin') === '/admin/dashboard'
+    getPostSignInRedirect(verifiedUser, completedOrganizationProfile, 'admin', undefined, true) === '/admin/dashboard'
+  );
+
+  assert(
+    'NAV-24: A profile value of admin cannot grant an admin redirect without the Firebase custom claim',
+    getPostSignInRedirect(verifiedUser, completedOrganizationProfile, 'admin') === '/enterprise/dashboard'
   );
 
   const completedLearnerWithPrimary: UserProfile = {
