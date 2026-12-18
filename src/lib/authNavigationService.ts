@@ -75,7 +75,10 @@ export function getPostSignInRedirect(
     return fromPath;
   }
 
-  // 4. Default Authenticated Destination -> Active Role Workspace Dashboard
+  // Platform admin is a separate custom-claim privilege, not a public persona.
+  if (activeRole === 'admin') return ROLE_DEFINITIONS.admin.homeRoute;
+
+  // 4. Default Authenticated Destination -> Immutable Public Persona Workspace
   return getPrimaryPersonaHomeRoute(profile, activeRole);
 }
 
@@ -102,7 +105,10 @@ export function getLandingPageRedirect(
     return '/onboarding';
   }
 
-  // Fully authenticated & verified user visiting root landing page -> Dashboard
+  // Platform admin is a separate custom-claim privilege, not a public persona.
+  if (activeRole === 'admin') return ROLE_DEFINITIONS.admin.homeRoute;
+
+  // Fully authenticated & verified user visiting root landing page -> Persona Dashboard
   return getPrimaryPersonaHomeRoute(profile, activeRole);
 }
 
