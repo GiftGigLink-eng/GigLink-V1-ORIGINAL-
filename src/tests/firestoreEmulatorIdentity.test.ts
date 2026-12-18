@@ -125,6 +125,29 @@ export async function runFirestoreIdentityRulesSuite(): Promise<{ total: number;
         partnerServices: [],
       }), false);
 
+    // Opportunity publishing follows the canonical public identity.
+    const clientDb = await createCompletedUser(env, 'identity_client_06', 'client');
+    const opportunityPayload = (creatorId: string) => ({
+      title: 'Identity Rules Test Opportunity',
+      creatorId,
+      creatorName: 'Test Client',
+      type: 'gig',
+      category: 'software',
+      description: 'A test opportunity used to verify persona-scoped publishing rules.',
+      requiredSkills: ['TypeScript'],
+      experienceLevel: 'all_levels',
+      locationType: 'remote',
+      compensationType: 'competitive',
+      currency: 'NGN',
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await check('Client can publish an individual opportunity', () =>
+      setDoc(doc(clientDb, 'opportunities', 'opp_client_06'), opportunityPayload('identity_client_06')), true);
+    await check('Learner cannot publish an individual opportunity', () =>
+      setDoc(doc(learnerDb2, 'opportunities', 'opp_learner_03'), opportunityPayload('identity_learner_03')), false);
+
     // Organization membership and verification status are platform-controlled.
     const orgUid = 'identity_org_admin_04';
     const orgDb = env.authenticatedContext(orgUid).firestore();
