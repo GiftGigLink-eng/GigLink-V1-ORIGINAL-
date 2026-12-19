@@ -40,7 +40,12 @@ import {
   IdentityVerificationSubmission,
 } from '../types';
 import { classifyFirestoreError, handleFirestoreError, OperationType } from '../lib/firebaseErrors';
-import { AuthHydrationStatus, buildDefaultPassport, buildDefaultProfile } from '../lib/authHydration';
+import {
+  AuthHydrationStatus,
+  createDeduplicatedSyncRunner,
+  mergeMissingHydrationData,
+  PROFILE_HYDRATION_TIMEOUT_MS,
+} from '../lib/authHydration';
 import { getSkillByName } from '../lib/catalogue/skills';
 import { sanitizeStructuredLocation } from '../lib/catalogue/locations';
 import {
@@ -271,13 +276,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubUser: (() => void) | null = null;
     let unsubPassport: (() => void) | null = null;
+    let active = true;
     let hydrationTimer: ReturnType<typeof setTimeout> | null = null;
-    let bootstrapInFlight = false;
-    let bootstrapAttempted = false;
+    const bootstrapStates = new Map<string, { inFlight: boolean; attempted: boolean }>();
+    let bootstrapOwnerUid: string | null = null;
     let profileReady = false;
-    let publicSyncInFlight = false;
-    let publicSyncSignature = '';
-    let privateDeleteSignature = '';
+    const isCurrentUser = (uid: string) => active && auth.currentUser?.uid === uid;
 
     const cleanupListeners = () => {
       if (unsubUser) {
@@ -312,9 +316,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const ensureProfileBootstrap = async (currentUser: FirebaseUser) => {
-      if (bootstrapInFlight || bootstrapAttempted) return;
-      bootstrapInFlight = true;
-      bootstrapAttempted = true;
+      const state = bootstrapStates.get(currentUser.uid);
+      if (!state || state.inFlight || state.attempted || !isCurrentUser(currentUser.uid)) return;
+      state.inFlight = true;
+      state.attempted = true;
 
       const userRef = doc(db, 'users', currentUser.uid);
       const passportRef = doc(db, 'trustPassports', currentUser.uid);
@@ -332,12 +337,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             ? (passportSnap.data() as TrustPassport)
             : undefined;
 
-          const merged = {
-            profile: existingProfile || buildDefaultProfile(currentUser),
-            passport: existingPassport || buildDefaultPassport(currentUser),
-            profileCreated: !existingProfile,
-            passportCreated: !existingPassport,
-          };
+          const merged = mergeMissingHydrationData(existingProfile, existingPassport, currentUser);
 
           if (merged.profileCreated) {
             transaction.set(userRef, merged.profile);
@@ -348,7 +348,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return merged;
         });
 
-        if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+        if (!isCurrentUser(currentUser.uid)) return;
         setProfile(result.profile);
         setPassport(result.passport);
 
@@ -364,19 +364,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
         clearHydrationTimer();
       } catch (error) {
-        if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+        if (isCurrentUser(currentUser.uid)) {
           markHydrationRecovery(error, OperationType.WRITE);
         }
       } finally {
-        bootstrapInFlight = false;
+        state.inFlight = false;
       }
     };
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      if (!active || (auth.currentUser?.uid ?? null) !== (currentUser?.uid ?? null)) return;
       cleanupListeners();
 
       setUser(currentUser);
       if (!currentUser) {
+        bootstrapStates.clear();
+        bootstrapOwnerUid = null;
         setProfile(null);
         setPassport(null);
         setIsTokenAdmin(false);
@@ -387,12 +390,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      bootstrapInFlight = false;
-      bootstrapAttempted = false;
+      if (bootstrapOwnerUid !== currentUser.uid) {
+        bootstrapStates.clear();
+        bootstrapOwnerUid = currentUser.uid;
+      }
+      if (!bootstrapStates.has(currentUser.uid)) {
+        bootstrapStates.set(currentUser.uid, { inFlight: false, attempted: false });
+      }
       profileReady = false;
-      publicSyncInFlight = false;
-      publicSyncSignature = '';
-      privateDeleteSignature = '';
+      let publicSyncInFlight = false;
+      let publicSyncSignature = '';
+      let privateDeleteSignature = '';
+      const publicSyncRunner = createDeduplicatedSyncRunner(async () => {
+        const result = await requestAuthoritativeTrustRecalculation(currentUser.uid);
+        if (!result.success) {
+          throw new Error(result.error || 'Trust Passport synchronization failed.');
+        }
+      });
       setProfile(null);
       setPassport(null);
       setProfileHydrationStatus('loading');
@@ -400,24 +414,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLoading(true);
       clearHydrationTimer();
       hydrationTimer = setTimeout(() => {
-        if (!profileReady && auth.currentUser?.uid === currentUser.uid) {
+        if (!profileReady && isCurrentUser(currentUser.uid)) {
           setProfileHydrationStatus('recovering');
           setProfileHydrationError(
             'Profile hydration timed out. Your authentication session is preserved; retry profile recovery.'
           );
           setLoading(false);
         }
-      }, 12_000);
+      }, PROFILE_HYDRATION_TIMEOUT_MS);
 
       // Check for cryptographic admin claim in token
       currentUser
         .getIdTokenResult()
         .then((tokenResult) => {
+          if (!isCurrentUser(currentUser.uid)) return;
           const claims = (tokenResult?.claims as any) || {};
           const hasAdminClaim = Boolean(claims.admin === true || claims.role === 'admin');
           setIsTokenAdmin(hasAdminClaim);
         })
         .catch((err) => {
+          if (!isCurrentUser(currentUser.uid)) return;
           console.warn('[AuthContext] Could not inspect ID token claims:', err);
           setIsTokenAdmin(false);
         });
@@ -429,7 +445,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubUser = onSnapshot(
         userRef,
         (docSnap) => {
-          if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+          if (!isCurrentUser(currentUser.uid)) return;
           if (docSnap.exists()) {
             const data = docSnap.data() as UserProfile;
             setProfile(data);
@@ -447,7 +463,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         },
         (error) => {
-          if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+          if (isCurrentUser(currentUser.uid)) {
             markHydrationRecovery(error, OperationType.GET);
           }
         }
@@ -457,7 +473,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubPassport = onSnapshot(
         passportRef,
         (docSnap) => {
-          if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+          if (!isCurrentUser(currentUser.uid)) return;
           if (docSnap.exists()) {
             const currentPass = docSnap.data() as TrustPassport;
             setPassport(currentPass);
@@ -468,14 +484,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (publicSyncInFlight || publicSyncSignature === syncSignature) return;
               publicSyncInFlight = true;
               publicSyncSignature = syncSignature;
-              try {
-                void requestAuthoritativeTrustRecalculation(currentUser.uid)
-                  .finally(() => {
-                    publicSyncInFlight = false;
-                  });
-              } catch {
-                publicSyncInFlight = false;
-              }
+              void publicSyncRunner
+                .run(syncSignature)
+                .catch((syncError) => {
+                  if (publicSyncSignature === syncSignature) publicSyncSignature = '';
+                  if (isCurrentUser(currentUser.uid)) {
+                    console.warn('[TrustSync] Public passport synchronization failed:', syncError);
+                  }
+                })
+                .finally(() => {
+                  publicSyncInFlight = false;
+                });
             } else {
               const deleteSignature = `${currentUser.uid}:${currentPass.updatedAt || ''}:private`;
               if (privateDeleteSignature === deleteSignature) return;
@@ -491,7 +510,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         },
         (error) => {
-          if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+          if (isCurrentUser(currentUser.uid)) {
             markHydrationRecovery(error, OperationType.GET);
           }
         }
@@ -514,6 +533,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener('focus', handleWindowFocus);
 
     return () => {
+      active = false;
       cleanupListeners();
       unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);

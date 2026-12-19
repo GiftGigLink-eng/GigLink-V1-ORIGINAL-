@@ -1,8 +1,11 @@
 import { TrustPassport, UserProfile } from '../types';
+import { createDeduplicatedSyncRunner } from './firebaseConfig';
 
 export type AuthHydrationStatus = 'loading' | 'ready' | 'recovering';
 
 export const PROFILE_HYDRATION_TIMEOUT_MS = 12_000;
+
+export { createDeduplicatedSyncRunner };
 
 export function shouldShowProfileRecovery(
   user: unknown,

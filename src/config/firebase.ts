@@ -13,42 +13,45 @@ import {
 } from 'firebase/auth';
 import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { resolveFirebaseWebConfig } from '../lib/firebaseConfig';
 
 let app: FirebaseApp;
 let authInstance: Auth;
 let dbInstance: Firestore;
 
-const envConfig = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
-const config = {
-  ...firebaseConfig,
-  apiKey: envConfig?.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
-  authDomain: envConfig?.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig.authDomain,
-  projectId: envConfig?.VITE_FIREBASE_PROJECT_ID || firebaseConfig.projectId,
-  appId: envConfig?.VITE_FIREBASE_APP_ID || firebaseConfig.appId,
-  storageBucket: envConfig?.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig.storageBucket,
-  messagingSenderId: envConfig?.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig.messagingSenderId,
-  measurementId: envConfig?.VITE_FIREBASE_MEASUREMENT_ID || firebaseConfig.measurementId,
-  firestoreDatabaseId:
-    envConfig?.VITE_FIREBASE_FIRESTORE_DATABASE_ID || firebaseConfig.firestoreDatabaseId,
-};
+const config = resolveFirebaseWebConfig(
+  typeof import.meta !== 'undefined' ? ((import.meta as any).env || {}) : {},
+  firebaseConfig
+);
 
-if (!getApps().length) {
+const appAlreadyInitialized = getApps().length > 0;
+if (!appAlreadyInitialized) {
   app = initializeApp(config);
-  try {
-    authInstance = initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
-    });
-  } catch {
-    authInstance = getAuth(app);
-  }
 } else {
   app = getApp();
+}
+
+if (app.options.projectId !== config.projectId) {
+  throw new Error(
+    `Firebase app is initialized for '${app.options.projectId || '(unknown)'}', but '${config.projectId}' was selected by VITE_GIGLINK_FIREBASE_TARGET. Refusing to use a mismatched Firebase project.`
+  );
+}
+
+if (appAlreadyInitialized) {
   try {
     authInstance = getAuth(app);
   } catch {
     authInstance = initializeAuth(app, {
       persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
     });
+  }
+} else {
+  try {
+    authInstance = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    });
+  } catch {
+    authInstance = getAuth(app);
   }
 }
 

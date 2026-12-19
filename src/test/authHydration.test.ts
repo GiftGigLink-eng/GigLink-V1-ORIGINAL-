@@ -8,6 +8,11 @@ import {
   shouldShowProfileRecovery,
 } from '../lib/authHydration';
 import { getAuthErrorMessage } from '../context/AuthContext';
+import {
+  createDeduplicatedSyncRunner,
+  resolveFirebaseApiKey,
+  resolveFirebaseWebConfig,
+} from '../lib/firebaseConfig';
 
 describe('Authentication profile hydration', () => {
   const firebaseUser = {
@@ -46,6 +51,15 @@ describe('Authentication profile hydration', () => {
     expect(result.profileCreated).toBe(true);
     expect(result.passportCreated).toBe(false);
     expect(result.passport).toBe(existingPassport);
+  });
+
+  it('creates only a missing passport when an existing profile is present', () => {
+    const existingProfile = buildDefaultProfile(firebaseUser);
+    existingProfile.displayName = 'Do not replace';
+    const result = mergeMissingHydrationData(existingProfile, undefined, firebaseUser);
+    expect(result.profileCreated).toBe(false);
+    expect(result.passportCreated).toBe(true);
+    expect(result.profile.displayName).toBe('Do not replace');
   });
 
   it('exposes a recovery screen for failed profile hydration', () => {
@@ -91,5 +105,117 @@ describe('Authentication profile hydration', () => {
     expect(passport.id).toBe(firebaseUser.uid);
     expect(passport.identityVerified).toBe(false);
     expect(passport.isPublic).toBe(false);
+  });
+
+  it('selects the production configuration only for production or legacy unspecified target', () => {
+    const productionConfig = {
+      apiKey: 'production-key',
+      authDomain: 'giglink-bf27b.firebaseapp.com',
+      projectId: 'giglink-bf27b',
+      appId: 'production-app',
+      storageBucket: 'giglink-bf27b.appspot.com',
+      messagingSenderId: 'production-sender',
+    };
+    expect(resolveFirebaseWebConfig({ VITE_GIGLINK_FIREBASE_TARGET: 'production' }, productionConfig))
+      .toBe(productionConfig);
+    expect(resolveFirebaseWebConfig({}, productionConfig)).toBe(productionConfig);
+  });
+
+  it('fails closed instead of falling back to production when staging config is incomplete', () => {
+    const productionConfig = {
+      apiKey: 'production-key',
+      authDomain: 'giglink-bf27b.firebaseapp.com',
+      projectId: 'giglink-bf27b',
+      appId: 'production-app',
+      storageBucket: 'giglink-bf27b.appspot.com',
+      messagingSenderId: 'production-sender',
+    };
+    expect(() => resolveFirebaseWebConfig({
+      VITE_GIGLINK_FIREBASE_TARGET: 'staging',
+    }, productionConfig)).toThrow(/Production Firebase was not initialized/);
+  });
+
+  it('rejects staging config that targets any project other than the approved staging project', () => {
+    const stagingEnv = {
+      VITE_GIGLINK_FIREBASE_TARGET: 'staging',
+      VITE_GIGLINK_FIREBASE_STAGING_API_KEY: 'staging-key',
+      VITE_GIGLINK_FIREBASE_STAGING_AUTH_DOMAIN: 'giglink-staging-44148.firebaseapp.com',
+      VITE_GIGLINK_FIREBASE_STAGING_PROJECT_ID: 'giglink-bf27b',
+      VITE_GIGLINK_FIREBASE_STAGING_APP_ID: 'staging-app',
+      VITE_GIGLINK_FIREBASE_STAGING_STORAGE_BUCKET: 'giglink-staging-44148.appspot.com',
+      VITE_GIGLINK_FIREBASE_STAGING_MESSAGING_SENDER_ID: 'staging-sender',
+    };
+    expect(() => resolveFirebaseWebConfig(stagingEnv, {
+      apiKey: 'production-key',
+      authDomain: 'giglink-bf27b.firebaseapp.com',
+      projectId: 'giglink-bf27b',
+      appId: 'production-app',
+      storageBucket: 'giglink-bf27b.appspot.com',
+      messagingSenderId: 'production-sender',
+    })).toThrow(/must be 'giglink-staging-44148'/);
+  });
+
+  it('resolves complete staging configuration to the approved project', () => {
+    const config = resolveFirebaseWebConfig({
+      VITE_GIGLINK_FIREBASE_TARGET: 'staging',
+      VITE_GIGLINK_FIREBASE_STAGING_API_KEY: 'staging-key',
+      VITE_GIGLINK_FIREBASE_STAGING_AUTH_DOMAIN: 'giglink-staging-44148.firebaseapp.com',
+      VITE_GIGLINK_FIREBASE_STAGING_PROJECT_ID: 'giglink-staging-44148',
+      VITE_GIGLINK_FIREBASE_STAGING_APP_ID: 'staging-app',
+      VITE_GIGLINK_FIREBASE_STAGING_STORAGE_BUCKET: 'giglink-staging-44148.appspot.com',
+      VITE_GIGLINK_FIREBASE_STAGING_MESSAGING_SENDER_ID: 'staging-sender',
+      VITE_GIGLINK_FIREBASE_STAGING_FIRESTORE_DATABASE_ID: '(default)',
+    }, {
+      apiKey: 'production-key',
+      authDomain: 'giglink-bf27b.firebaseapp.com',
+      projectId: 'giglink-bf27b',
+      appId: 'production-app',
+      storageBucket: 'giglink-bf27b.appspot.com',
+      messagingSenderId: 'production-sender',
+    });
+    expect(config.projectId).toBe('giglink-staging-44148');
+    expect(config.apiKey).toBe('staging-key');
+  });
+
+  it('uses the staging API key only when the backend project is also staging', () => {
+    const stagingEnv = {
+      VITE_GIGLINK_FIREBASE_TARGET: 'staging',
+      VITE_GIGLINK_FIREBASE_STAGING_API_KEY: 'staging-key',
+      VITE_GIGLINK_FIREBASE_STAGING_PROJECT_ID: 'giglink-staging-44148',
+      GCLOUD_PROJECT: 'giglink-staging-44148',
+      FIREBASE_API_KEY: 'production-override',
+    };
+    expect(resolveFirebaseApiKey(stagingEnv, 'production-config-key')).toBe('staging-key');
+    expect(() => resolveFirebaseApiKey({
+      ...stagingEnv,
+      GCLOUD_PROJECT: 'giglink-bf27b',
+    }, 'production-config-key')).toThrow(/GCLOUD_PROJECT must be 'giglink-staging-44148'/);
+  });
+
+  it('preserves production API selection and rejects unknown targets', () => {
+    expect(resolveFirebaseApiKey({
+      VITE_GIGLINK_FIREBASE_TARGET: 'production',
+      FIREBASE_API_KEY: 'existing-production-env-key',
+    }, 'production-config-key')).toBe('existing-production-env-key');
+    expect(resolveFirebaseApiKey({}, 'production-config-key')).toBe('production-config-key');
+    expect(() => resolveFirebaseApiKey({
+      VITE_GIGLINK_FIREBASE_TARGET: 'preview',
+    }, 'production-config-key')).toThrow(/Invalid VITE_GIGLINK_FIREBASE_TARGET/);
+  });
+
+  it('deduplicates concurrent passport sync and allows retry after rejection', async () => {
+    let attempts = 0;
+    const runner = createDeduplicatedSyncRunner(async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('temporary sync failure');
+    });
+
+    const first = runner.run('uid:updatedAt:public');
+    const duplicate = runner.run('uid:updatedAt:public');
+    await expect(first).rejects.toThrow('temporary sync failure');
+    await expect(duplicate).resolves.toBe(false);
+    await expect(runner.run('uid:updatedAt:public')).resolves.toBe(true);
+    await expect(runner.run('uid:updatedAt:public')).resolves.toBe(false);
+    expect(attempts).toBe(2);
   });
 });
