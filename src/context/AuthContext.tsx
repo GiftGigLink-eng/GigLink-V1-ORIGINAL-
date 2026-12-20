@@ -846,6 +846,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveRole(mapPersonaToRole(primaryPersona));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
+      throw err;
     }
   };
 
@@ -926,6 +927,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveRole(mapPersonaToRole(primaryPersona));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `organizations/${orgId}`);
+      throw err;
     }
   };
 
