@@ -719,12 +719,6 @@ export interface ContractMilestone {
   refundAttempts?: number;
   refundFailureReason?: string | null;
 
-  payoutOperationId?: string | null;
-  payoutReservedAt?: string | null;
-  payoutAttempts?: number;
-  payoutFailureReason?: string | null;
-  paidOutAt?: string | null;
-
   createdAt: string;
   updatedAt: string;
 }
