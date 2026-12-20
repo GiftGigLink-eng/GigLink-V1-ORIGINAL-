@@ -586,7 +586,7 @@ export class PaystackAdapter implements PaymentAdapter {
     const eventId = String(data.id || `${eventType}_${data.reference || Date.now()}`);
     let contractId = metadata.contractId;
     let milestoneId = metadata.milestoneId;
-    const paymentReference = data.reference;
+    const paymentReference = eventType.startsWith('refund.') ? data.refund_reference : data.reference;
 
     // Fallback extraction for transfer events (where Paystack transfer payloads don't store metadata)
     if ((!contractId || !milestoneId) && paymentReference && typeof paymentReference === 'string') {
