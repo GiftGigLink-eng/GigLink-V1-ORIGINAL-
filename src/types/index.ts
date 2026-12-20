@@ -136,6 +136,14 @@ export function normalizeCanonicalPersona(
 export type OrganizationType = 'company' | 'institution';
 
 export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
+/** Resolves the immutable account identity before any mutable display/workspace fallback. */
+export function resolvePrimaryPersona(
+  primaryPersona?: UserPersona | null,
+  activePersona?: UserPersona | null
+): UserPersona {
+  return normalizeCanonicalPersona(primaryPersona || activePersona || 'learner');
+}
+
 
 export interface UserProfile {
   uid: string;
@@ -145,6 +153,8 @@ export interface UserProfile {
   activeRole?: GigLinkRole;
   allowedRoles?: GigLinkRole[];
   activePersona: UserPersona;
+  /** Immutable canonical identity assigned at onboarding completion. */
+  primaryPersona?: UserPersona;
   availablePersonas: UserPersona[];
   organizationId?: string; // If associated with a company or institution
   onboardingCompleted?: boolean;
