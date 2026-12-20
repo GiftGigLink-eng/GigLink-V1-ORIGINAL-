@@ -1,5 +1,4 @@
 import {
-import { isDesignatedContractParty } from './contractPartyAuthorization';
   collection,
   doc,
   getDoc,
@@ -10,6 +9,7 @@ import { isDesignatedContractParty } from './contractPartyAuthorization';
   runTransaction,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { isDesignatedContractParty } from './contractPartyAuthorization';
 import {
   Opportunity,
   OpportunityApplication,
