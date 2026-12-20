@@ -67,5 +67,13 @@ describe('durable Paystack refund references', () => {
     expect(parsed.valid).toBe(true);
     expect(parsed.normalizedEvent?.paymentReference).toBe('pstk_ref_contract_milestone');
     expect(parsed.normalizedEvent?.status).toBe('succeeded');
+
+    const pendingBody = JSON.stringify({
+      event: 'refund.pending',
+      data: { id: 101, refund_reference: 'pstk_ref_contract_milestone', transaction_reference: 'original_tx', status: 'pending' },
+    });
+    const pendingSignature = crypto.createHmac('sha512', secret).update(pendingBody).digest('hex');
+    const pending = adapter.parseWebhookEvent(pendingBody, pendingSignature, secret);
+    expect(pending.normalizedEvent?.eventId).not.toBe(parsed.normalizedEvent?.eventId);
   });
 });
