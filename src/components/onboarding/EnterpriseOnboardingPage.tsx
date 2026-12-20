@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { Building2, Globe, Sparkles, ArrowRight, ShieldCheck, Users, MapPin, Briefcase } from 'lucide-react';
 import { useAuth, getAuthErrorMessage } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { ROLE_DEFINITIONS } from '../../types';
+import { ROLE_DEFINITIONS, mapPersonaToRole } from '../../types';
 import { BackNavButton } from '../layout/BackNavButton';
 
 const INDUSTRY_OPTIONS = [
@@ -35,7 +35,7 @@ const TEAM_HIRING_NEEDS = [
 ];
 
 export const EnterpriseOnboardingPage: React.FC = () => {
-  const { profile, activeRole, completeOrganizationOnboarding } = useAuth();
+  const { profile, completeOrganizationOnboarding } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -51,7 +51,7 @@ export const EnterpriseOnboardingPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const homeRoute = ROLE_DEFINITIONS[activeRole]?.homeRoute || '/enterprise/dashboard';
+  const homeRoute = ROLE_DEFINITIONS[mapPersonaToRole('organization_admin')]?.homeRoute || '/enterprise/dashboard';
 
   if (profile && profile.onboardingCompleted === true) {
     return <Navigate to={homeRoute} replace />;
