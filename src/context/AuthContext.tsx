@@ -900,6 +900,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         { merge: true }
       );
       await batch.commit();
+      setActivePersona(data.persona);
+      setActiveRole(mapPersonaToRole(data.persona));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
     }
@@ -973,6 +975,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         { merge: true }
       );
       await batch.commit();
+      setActivePersona(data.persona);
+      setActiveRole(mapPersonaToRole(data.persona));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `organizations/${orgId}`);
     }
