@@ -1040,8 +1040,8 @@ async function startServer() {
           providerRefundReference: reservation.refundReference,
           reason: 'Paystack confirmed that the refund failed.',
         });
-        return res.status(422).json({
-          success: false,
+        return res.json({
+          success: true,
           status: 'failed',
           error: 'The payment provider confirmed that the refund failed. Funds remain held.',
           milestone: failed.milestone,
