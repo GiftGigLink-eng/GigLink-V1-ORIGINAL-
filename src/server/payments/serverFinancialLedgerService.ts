@@ -61,6 +61,19 @@ const memoryServerWebhookEvents: ProviderWebhookEventRecord[] = [];
 const memoryServerTalentAccounts: Map<string, TalentPayoutAccount> = new Map();
 
 /**
+ * Reads organization administrator membership from the authoritative organization
+ * document. Client-supplied role flags are never accepted as proof of membership.
+ */
+export async function serverIsOrganizationAdmin(userId: string, organizationId: string): Promise<boolean> {
+  if (!userId || !organizationId || isTestIsolationActive()) return false;
+  const db = getAdminFirestore();
+  const orgSnap = await db.collection('organizations').doc(organizationId).get();
+  if (!orgSnap.exists) return false;
+  const adminUserIds = orgSnap.data()?.adminUserIds;
+  return Array.isArray(adminUserIds) && adminUserIds.includes(userId);
+}
+
+/**
  * Server-Authoritative Contract Fetch
  */
 export async function serverGetContract(contractId: string): Promise<GigLinkContract | null> {
@@ -385,7 +398,6 @@ export async function serverReserveMilestonePayout(params: {
   contractId: string;
   milestoneId: string;
   authorizedByUserId: string;
-  userIsOrgAdmin?: boolean;
 }): Promise<{
   status: 'reserved' | 'already_reserved' | 'already_finalized';
   payoutReference: string;
@@ -394,7 +406,7 @@ export async function serverReserveMilestonePayout(params: {
 }> {
   assertPaymentsActive('serverReserveMilestonePayout');
 
-  const { contractId, milestoneId, authorizedByUserId, userIsOrgAdmin = false } = params;
+  const { contractId, milestoneId, authorizedByUserId } = params;
 
   if (isTestIsolationActive()) {
     const memContract = await getContract(contractId);
@@ -424,9 +436,16 @@ export async function serverReserveMilestonePayout(params: {
     if (authorizedByUserId === currentContract.talentId && authorizedByUserId !== currentContract.creatorId) {
       throw new Error('Unauthorized: Talent cannot release their own escrow funds.');
     }
-    const isCreator = authorizedByUserId === currentContract.creatorId || userIsOrgAdmin;
-    if (!isCreator) {
-      throw new Error('Unauthorized: Only Client/Creator can release escrow funds.');
+    const isCreator = authorizedByUserId === currentContract.creatorId;
+    let isVerifiedOrgAdmin = false;
+    if (!isCreator && currentContract.organizationId) {
+      const orgRef = db.collection('organizations').doc(currentContract.organizationId);
+      const orgSnap = await txn.get(orgRef);
+      const adminUserIds = orgSnap.exists ? orgSnap.data()?.adminUserIds : undefined;
+      isVerifiedOrgAdmin = Array.isArray(adminUserIds) && adminUserIds.includes(authorizedByUserId);
+    }
+    if (!isCreator && !isVerifiedOrgAdmin) {
+      throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can release escrow funds.');
     }
 
     const mIdx = currentContract.milestones.findIndex((m) => m.id === milestoneId);
