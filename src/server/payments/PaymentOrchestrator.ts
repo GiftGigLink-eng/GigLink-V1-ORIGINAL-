@@ -283,41 +283,45 @@ export class PaymentOrchestrator {
     contract: GigLinkContract,
     milestone: ContractMilestone,
     reason?: string,
-    options?: { preferredProvider?: PaymentProvider }
+    options?: { preferredProvider?: PaymentProvider; refundReference?: string }
   ): Promise<{ refundId: string; provider: PaymentProvider; providerRefundReference: string; status: 'pending' | 'succeeded' | 'failed' }> {
     assertPaymentsActive('PaymentOrchestrator.executeMilestoneRefund');
 
-    const currentState = milestone.paymentState;
-    if (currentState !== 'held') {
+    if (milestone.paymentState !== 'held' && milestone.paymentState !== 'refund_pending') {
       throw new Error(
-        `Cannot refund milestone in '${currentState}' state. Only held escrow funds can be refunded.`
+        `Cannot refund milestone in '${milestone.paymentState}' state. Only held or already-reserved refund operations can be processed.`
       );
     }
+    if (!options?.refundReference) {
+      throw new Error('A durable refund reference is required before contacting the provider.');
+    }
+    if (milestone.paymentState === 'refund_pending' && milestone.providerRefundReference !== options.refundReference) {
+      throw new Error('Refund reference does not match the milestone reservation.');
+    }
+    if (milestone.paymentState === 'held') {
+      assertValidPaymentStateTransition('held', 'refund_pending', {
+        contractId: contract.id,
+        milestoneId: milestone.id,
+      });
+    }
 
-    assertValidPaymentStateTransition(currentState, 'refund_pending', {
-      contractId: contract.id,
-      milestoneId: milestone.id,
-    });
-
-    const adapter = this.resolveAdapter(options?.preferredProvider);
-
+    const adapter = this.resolveAdapter(options.preferredProvider);
     const transactionReference =
       milestone.providerPaymentReference || milestone.paymentIntentId || `milestone_${milestone.id}`;
-    const res = await adapter.executeRefund({
+    const result = await adapter.executeRefund({
       transactionReference,
       amount: milestone.fundedAmount || milestone.amount,
       reason,
-      reference: options?.refundReference,
+      reference: options.refundReference,
     });
 
     return {
-      refundId: res.refundId,
+      refundId: result.refundId,
       provider: adapter.provider,
-      providerRefundReference: options?.refundReference || res.refundId,
-      status: res.status,
+      providerRefundReference: options.refundReference,
+      status: result.status,
     };
   }
-
   /**
    * Server-authoritative Payout Account setup.
    */
