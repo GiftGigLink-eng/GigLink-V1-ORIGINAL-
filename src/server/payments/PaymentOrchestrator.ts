@@ -111,8 +111,16 @@ export class PaymentOrchestrator {
       milestoneId: milestone.id,
     });
 
-    const payableAmount = milestone.requiredFundingAmount || milestone.amount;
+    // Nullish fallback preserves an explicitly supplied amount; reject invalid values
+    // rather than silently falling back to another amount or initializing a zero-value payment.
+    const payableAmount = milestone.requiredFundingAmount ?? milestone.amount;
+    if (!Number.isFinite(payableAmount) || payableAmount <= 0) {
+      throw new Error('Cannot initialize milestone funding: required funding amount must be a finite positive number.');
+    }
     const payableCurrency = milestone.currency || contract.scopeLock.currency || 'USD';
+    if (typeof payableCurrency !== 'string' || payableCurrency.trim().length === 0) {
+      throw new Error('Cannot initialize milestone funding: a valid currency is required.');
+    }
 
     const adapter = this.resolveAdapter(options?.preferredProvider);
 
@@ -210,8 +218,13 @@ export class PaymentOrchestrator {
       );
     }
 
-    // F-02: Calculate canonical 5% platform fee and disburse only net Partner amount to adapter
-    const { netTalentAmount } = calculatePlatformFee(milestone.amount);
+    // Base the payout on the amount actually confirmed as funded, not an editable scope amount.
+    const grossFundedAmount = milestone.fundedAmount ?? milestone.requiredFundingAmount ?? milestone.amount;
+    if (!Number.isFinite(grossFundedAmount) || grossFundedAmount <= 0) {
+      throw new Error('Cannot execute milestone payout: confirmed funded amount is invalid.');
+    }
+    // F-02: Calculate canonical platform fee and disburse only the net amount to the provider.
+    const { netTalentAmount } = calculatePlatformFee(grossFundedAmount);
 
     const stablePayoutRef =
       options?.payoutReference ||
