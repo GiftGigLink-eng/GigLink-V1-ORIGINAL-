@@ -480,11 +480,8 @@ export async function executeAdminArbitration(params: {
     contractId,
     adminId,
     userIsAdmin,
-    verdictType,
     clientRefundAmount,
     talentReleaseGrossAmount,
-    adminNotes,
-    currency = 'USD',
   } = params;
 
   return runWithDisputeLock(contractId, async () => {
