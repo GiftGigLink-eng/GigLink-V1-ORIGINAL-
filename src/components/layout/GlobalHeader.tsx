@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GIGLINK_ROLES } from '../../types';
+import { GIGLINK_ROLES, resolvePrimaryPersona } from '../../types';
 import { NotificationDropdown } from '../common/NotificationDropdown';
 import { PersonaSwitcher } from './PersonaSwitcher';
 import { RoleNavigation } from './RoleNavigation';
@@ -30,6 +30,13 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
   const currentRoleDef = GIGLINK_ROLES[activeRole] || GIGLINK_ROLES.talent;
   const brandTargetRoute = user ? currentRoleDef.homeRoute : '/';
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona);
+  const primaryPersonaLabel = {
+    learner: 'Learner',
+    partner: 'Partner',
+    client: 'Client',
+    organization_admin: 'Organization Admin',
+  }[primaryPersona];
 
   return (
     <header
@@ -52,7 +59,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
                   GigLink
                 </span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                  {user ? currentRoleDef.badge : 'Trust Protocol'}
+                  {user ? primaryPersonaLabel : 'Trust Protocol'}
                 </span>
               </div>
             </Link>
@@ -63,7 +70,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
 
           {/* Right Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Persona / Role Switcher (Authenticated Users) */}
+            {/* Immutable primary account identity (Authenticated Users) */}
             {user && <PersonaSwitcher />}
 
             {/* Quick Actions (Notifications) */}
@@ -93,7 +100,7 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                         <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${currentRoleDef.bgColor} ${currentRoleDef.textColor}`}>
-                          {currentRoleDef.label}
+                          {primaryPersonaLabel}
                         </span>
                         {user.emailVerified ? (
                           <span className="inline-block px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
