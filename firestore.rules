@@ -173,7 +173,8 @@ service cloud.firestore {
              (
                (('primaryPersona' in getAfter(userPath).data) &&
                 getAfter(userPath).data.primaryPersona == persona) ||
-               (('activePersona' in getAfter(userPath).data) &&
+               (!('primaryPersona' in getAfter(userPath).data) &&
+                ('activePersona' in getAfter(userPath).data) &&
                 getAfter(userPath).data.activePersona == persona)
              );
     }
@@ -401,14 +402,16 @@ service cloud.firestore {
       allow get: if isOwner(passportId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(passportId) && isValidId(passportId) && isValidPassport(incoming()) &&
-                       incoming().identityVerified == false;
+                       incoming().identityVerified == false &&
+                       (!('partnerServices' in incoming()) || hasPersona('partner'));
       allow update: if isValidId(passportId) && (
         // Admin or authorized Verifier can update identityVerified & calculated metrics
         ((isAdmin() || isVerifier()) && incoming().userId == existing().userId) ||
-        // Owner can update user-controlled fields, but CANNOT mutate identityVerified
+        // Owner can update user-controlled fields, but CANNOT mutate identityVerified or add partner services under another identity.
         (isOwner(passportId) && isValidPassport(incoming()) &&
          incoming().userId == existing().userId &&
-         incoming().identityVerified == existing().identityVerified)
+         incoming().identityVerified == existing().identityVerified &&
+         (!incoming().diff(existing()).affectedKeys().hasAny(['partnerServices']) || hasPersona('partner')))
       );
     }
 
@@ -692,10 +695,10 @@ service cloud.firestore {
                        isValidId(contractId) &&
                        isValidContract(incoming()) &&
                        (
-                         incoming().creatorId == request.auth.uid ||
-                         incoming().talentId == request.auth.uid ||
-                         ('organizationId' in incoming() && incoming().organizationId != null && incoming().organizationId != '' && isOrgAdmin(incoming().organizationId)) ||
-                         isAdmin()
+                         (incoming().creatorId == request.auth.uid && hasPersona('client')) ||
+                         (incoming().talentId == request.auth.uid && (hasPersona('learner') || hasPersona('partner'))) ||
+                         (('organizationId' in incoming()) && incoming().organizationId != null &&
+                          hasPersona('organization_admin') && isVerifiedOrgAdmin(incoming().organizationId))
                        );
 
       // Update: Authorized party only with immutable core linkages, version monotonicity, structural validity, and milestone integrity
