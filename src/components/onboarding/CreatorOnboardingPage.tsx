@@ -95,7 +95,7 @@ export const CreatorOnboardingPage: React.FC = () => {
         publishHiringFocus: false,
       });
 
-      addToast('Creator / Client profile created successfully! Welcome to your Hiring Hub.', 'success');
+      addToast('Client profile created successfully! Welcome to your Client Workspace.', 'success');
       navigate(homeRoute, { replace: true });
     } catch (err: any) {
       const msg = getAuthErrorMessage(err);
@@ -119,7 +119,7 @@ export const CreatorOnboardingPage: React.FC = () => {
             Step 2 of 2: Individual Client Profile
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Setup Your Creator / Client Profile
+            Setup Your Client Profile
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
             Establish your client identity, hiring preferences, and project requirements. Post listings and review verified proposals.
