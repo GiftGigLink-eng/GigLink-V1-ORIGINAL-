@@ -403,7 +403,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(passportId) && isValidId(passportId) && isValidPassport(incoming()) &&
                        incoming().identityVerified == false &&
-                       (!('partnerServices' in incoming()) || hasPersona('partner'));
+                       (!('partnerServices' in incoming()) || hasPersona('partner') || hasSelectedPersona('partner'));
       allow update: if isValidId(passportId) && (
         // Admin or authorized Verifier can update identityVerified & calculated metrics
         ((isAdmin() || isVerifier()) && incoming().userId == existing().userId) ||
