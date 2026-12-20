@@ -282,6 +282,47 @@ export async function runFirestoreEmulatorPaymentsSuite(): Promise<{
   }
   assert(conflictingAmountThrew, '3.4 Conflicting amount on same reference rejected with conflict error');
 
+  // 3.4a Provider-verified underpayment must never move a milestone into held escrow.
+  let underpaymentRejected = false;
+  try {
+    await serverRecordMilestoneFunded({
+      contractId: contract3Id,
+      milestoneId: 'm_phase1',
+      payerId: 'client_creator_100',
+      amount: 4999,
+      currency: 'NGN',
+      paymentProvider: 'paystack',
+      providerPaymentReference: `pstk_underpay_${Date.now()}`,
+    });
+  } catch (err: any) {
+    underpaymentRejected = err.message.includes('underpayment rejected');
+  }
+  assert(underpaymentRejected, '3.4a Underpayment rejected by authoritative funding transaction');
+
+  // 3.4b Currency mismatch must never be normalized into a successful funding record.
+  let currencyMismatchRejected = false;
+  try {
+    await serverRecordMilestoneFunded({
+      contractId: contract3Id,
+      milestoneId: 'm_phase1',
+      payerId: 'client_creator_100',
+      amount: 5000,
+      currency: 'USD',
+      paymentProvider: 'paystack',
+      providerPaymentReference: `pstk_wrong_currency_${Date.now()}`,
+    });
+  } catch (err: any) {
+    currencyMismatchRejected = err.message.includes('currency mismatch');
+  }
+  assert(currencyMismatchRejected, '3.4b Currency mismatch rejected by authoritative funding transaction');
+
+  const contract3AfterRejectedFunding = await serverGetContract(contract3Id);
+  const contract3MilestoneAfterRejectedFunding = contract3AfterRejectedFunding?.milestones.find((m) => m.id === 'm_phase1');
+  assert(
+    contract3MilestoneAfterRejectedFunding?.paymentState === 'funding_pending',
+    '3.4c Rejected underpayment/currency attempts leave milestone funding state unchanged'
+  );
+
   // Firestore Rules Immutability: Client cannot mutate or delete ledger records
   await assertFails(
     updateDoc(doc(creatorCtx.firestore(), 'financialLedger', deterministicLedgerId1), {
