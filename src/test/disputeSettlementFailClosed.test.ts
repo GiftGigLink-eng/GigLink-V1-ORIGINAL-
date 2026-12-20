@@ -18,7 +18,7 @@ describe('Dispute settlement provider-confirmation boundary', () => {
 
   it('blocks admin arbitration until provider-confirmed refund and payout orchestration is available', () => {
     expect(service).toContain('Admin arbitration settlement is unavailable until provider-confirmed refund and payout orchestration is enabled');
-    expect(service).toContain('No ledger or contract mutation without provider proof');
+    expect(service).toContain('no ledger or contract mutation without provider proof');
   });
 
   it('keeps proposal rejection available', () => {
