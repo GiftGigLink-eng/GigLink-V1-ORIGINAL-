@@ -462,7 +462,11 @@ export class PaystackAdapter implements PaymentAdapter {
 
     const transferData = res.data.data;
     const transferStatus = transferData.status;
-    const payoutId = transferData.transfer_code || reference;
+
+    // Keep payoutId aligned with the unique reference used to create the transfer.
+    // transfer_code is a separate provider identifier and must not replace the
+    // durable reference used by our settlement state machine.
+    const payoutId = transferData.reference || reference;
 
     return {
       payoutId,
