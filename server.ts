@@ -681,14 +681,14 @@ async function startServer() {
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
-      const { contractId, milestoneId, preferredProvider, userIsOrgAdmin } = req.body || {};
+      const { contractId, milestoneId, preferredProvider } = req.body || {};
 
       if (!contractId || !milestoneId) {
         return res.status(400).json({ error: 'Missing required contractId or milestoneId parameter.' });
       }
 
-      // Authoritative contract lookup
-      const contract = await getContract(contractId);
+      // Authoritative contract lookup through the Firebase Admin SDK.
+      const contract = await getServerContract(contractId);
       if (!contract) {
         return res.status(404).json({ error: `Contract ${contractId} not found.` });
       }
@@ -701,8 +701,11 @@ async function startServer() {
         return res.status(400).json({ error: 'Contract is currently in active dispute. Escrow funding is locked.' });
       }
 
-      // Authorization Matrix: authenticated Client / authorized Organization Admin only
-      const isClient = callerUid === contract.creatorId || authUser.isCeo || (Boolean(userIsOrgAdmin) && Boolean(contract.organizationId));
+      // Authorization Matrix: client, verified organization admin, or verified platform admin.
+      const isVerifiedOrgAdmin = contract.organizationId
+        ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+        : false;
+      const isClient = callerUid === contract.creatorId || authUser.isCeo || isVerifiedOrgAdmin;
       if (!isClient) {
         return res.status(403).json({ error: 'Unauthorized: Only the contract Client/Creator or Org Admin can fund milestone escrow.' });
       }
