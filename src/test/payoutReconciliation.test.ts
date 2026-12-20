@@ -24,3 +24,49 @@ describe('Payout reconciliation state handling', () => {
     }
   );
 });
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const ledgerSource = readFileSync(
+  resolve(process.cwd(), 'src/server/payments/serverFinancialLedgerService.ts'),
+  'utf8'
+);
+const serverSource = readFileSync(resolve(process.cwd(), 'server.ts'), 'utf8');
+const paystackSource = readFileSync(
+  resolve(process.cwd(), 'src/server/payments/PaystackAdapter.ts'),
+  'utf8'
+);
+
+describe('Payout provider reference correlation', () => {
+  it('requires the exact reserved reference before recording payout success', () => {
+    expect(ledgerSource).toContain(
+      "if (!payoutReference || milestone.providerPayoutReference !== payoutReference)"
+    );
+    expect(ledgerSource).toContain(
+      'Payout confirmation reference does not match the reserved provider operation.'
+    );
+  });
+
+  it('requires the exact reserved reference before recording payout failure', () => {
+    expect(ledgerSource).toContain(
+      'Payout failure reference does not match the reserved provider operation.'
+    );
+  });
+
+  it('does not substitute a stored or event ID reference for a missing webhook reference', () => {
+    expect(serverSource).toContain('const payoutRef = event.paymentReference;');
+    expect(serverSource).toContain(
+      "Transfer success did not match a reserved payout reference; no ledger state changed."
+    );
+    expect(serverSource).toContain(
+      "Transfer failure did not match a reserved payout reference; no ledger state changed."
+    );
+  });
+
+  it('preserves Paystack transfer reference during provider reconciliation', () => {
+    expect(paystackSource).toContain(
+      'const payoutId = transferData.reference || reference;'
+    );
+  });
+});
