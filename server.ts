@@ -789,6 +789,7 @@ async function startServer() {
         contractId,
         milestoneId,
         authorizedByUserId: callerUid,
+        isPlatformAdmin: authUser.isCeo,
       });
 
       if (reservation.status === 'already_finalized') {
