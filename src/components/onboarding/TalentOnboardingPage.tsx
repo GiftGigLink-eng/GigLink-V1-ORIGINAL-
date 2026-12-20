@@ -8,7 +8,7 @@ import { BackNavButton } from '../layout/BackNavButton';
 import { HierarchicalLocationSelector } from '../common/HierarchicalLocationSelector';
 import { SearchableSkillSelector } from '../common/SearchableSkillSelector';
 
-export const TalentOnboardingPage: React.FC = () => {
+export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }> = ({ persona = 'learner' }) => {
   const { user, profile, activeRole, completeIndividualOnboarding } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
@@ -66,7 +66,7 @@ export const TalentOnboardingPage: React.FC = () => {
 
     try {
       await completeIndividualOnboarding({
-        persona: 'learner',
+        persona,
         displayName: displayName.trim(),
         headline: headline.trim(),
         bio: bio.trim(),
@@ -103,7 +103,7 @@ export const TalentOnboardingPage: React.FC = () => {
             : undefined,
       });
 
-      addToast('Talent profile setup complete! Welcome to your Trust Passport.', 'success');
+      addToast(`${persona === 'partner' ? 'Partner' : 'Learner'} profile setup complete! Welcome to your Trust Passport.`, 'success');
       navigate(homeRoute, { replace: true });
     } catch (err: any) {
       const msg = getAuthErrorMessage(err);
@@ -127,10 +127,10 @@ export const TalentOnboardingPage: React.FC = () => {
             Step 2 of 2: Individual Professional Profile
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-            Setup Your Talent Profile
+            {persona === 'partner' ? 'Setup Your Partner Profile' : 'Setup Your Learner Profile'}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-            Build your verifiable Trust Passport. Showcase your verified skills, portfolio proofs, experience, and professional links.
+            {persona === 'partner' ? 'Build your professional partner profile. Showcase your skills, portfolio proofs, experience, and professional links.' : 'Build your verifiable Trust Passport. Showcase your skills, portfolio proofs, experience, and professional links.'}
           </p>
         </div>
 
