@@ -289,7 +289,7 @@ export class PaymentOrchestrator {
 
     if (milestone.paymentState !== 'held' && milestone.paymentState !== 'refund_pending') {
       throw new Error(
-        `Cannot refund milestone in '${milestone.paymentState}' state. Only held or already-reserved refund operations can be processed.`
+        `Cannot refund milestone in '${milestone.paymentState}' state. Only held escrow funds can be refunded or an already-reserved refund operation retried.`
       );
     }
     if (!options?.refundReference) {
