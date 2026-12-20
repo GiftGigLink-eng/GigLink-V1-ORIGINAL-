@@ -833,7 +833,7 @@ async function startServer() {
           milestone: reservation.milestone,
           contract: reservation.contract,
           payoutId: payoutResult.payoutId || reservation.payoutReference,
-          providerPayoutReference: payoutResult.payoutId || reservation.payoutReference,
+          providerPayoutReference: reservation.payoutReference,
           provider: payoutResult.provider,
         });
       }
@@ -843,7 +843,7 @@ async function startServer() {
         await recordMilestonePayoutFailure({
           contractId: contract.id,
           milestoneId: reservation.milestone.id,
-          payoutReference: payoutResult.payoutId || reservation.payoutReference,
+          payoutReference: reservation.payoutReference,
           reason: payoutResult.error || 'Provider rejected transfer',
           provider: payoutResult.provider,
         });
@@ -858,7 +858,7 @@ async function startServer() {
         contractId: contract.id,
         milestoneId: reservation.milestone.id,
         authorizedByUserId: callerUid,
-        providerPayoutReference: payoutResult.payoutId || reservation.payoutReference,
+        providerPayoutReference: reservation.payoutReference,
         transferId: payoutResult.payoutId || reservation.payoutReference,
         paymentProvider: payoutResult.provider,
         provider: payoutResult.provider as any,
@@ -871,7 +871,7 @@ async function startServer() {
         payoutLedger = await recordMilestonePayoutSuccess({
           contractId: contract.id,
           milestoneId: reservation.milestone.id,
-          payoutReference: payoutResult.payoutId || reservation.payoutReference,
+          payoutReference: reservation.payoutReference,
           provider: payoutResult.provider,
         });
       } catch (succErr) {
@@ -886,7 +886,7 @@ async function startServer() {
         ledgerRecord: releaseResult.ledgerRecord,
         payoutLedgerRecord: payoutLedger || null,
         payoutId: payoutResult.payoutId || reservation.payoutReference,
-        providerPayoutReference: payoutResult.payoutId || reservation.payoutReference,
+        providerPayoutReference: reservation.payoutReference,
         provider: payoutResult.provider,
       });
     } catch (err: any) {
