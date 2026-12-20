@@ -110,7 +110,7 @@ export const CreatorOnboardingPage: React.FC = () => {
     <div className="min-h-[calc(100vh-12rem)] py-4 sm:py-8 px-2 sm:px-4">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
-          <BackNavButton fallbackPath="/onboarding" label="Back to Lens Selection" />
+          <BackNavButton fallbackPath="/onboarding" label="Back to role selection" />
         </div>
 
         <div className="text-center space-y-2">
