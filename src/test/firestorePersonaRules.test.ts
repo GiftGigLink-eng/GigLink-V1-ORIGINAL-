@@ -16,6 +16,8 @@ describe('Firestore persona and organization authorization invariants', () => {
 
   it('locks completed active persona and primary identity', () => {
     expect(rules).toContain('incoming().activePersona == existing().activePersona');
+    expect(rules).toContain("data.activeRole != 'admin'");
+    expect(rules).toContain("!data.allowedRoles.hasAny(['admin'])");
     expect(rules).toContain('incoming().primaryPersona == existing().primaryPersona');
     expect(rules).toContain("incoming().primaryPersona == incoming().activePersona");
   });
