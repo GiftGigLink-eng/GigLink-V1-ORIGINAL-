@@ -48,6 +48,7 @@ import {
 import { assertValidPaymentStateTransition } from './paymentStateMachine';
 import { assertPaymentsActive } from './paymentSandboxGuard';
 import { getContract, normalizeContractData } from '../../lib/contractService';
+import { isOrganizationAdminMember } from '../../lib/organizationAuthorization';
 
 // Initialize server-authoritative Admin SDK writer hook for /financialLedger
 setAuthoritativeLedgerWriter(async (record: FinancialLedgerRecord) => {
@@ -69,8 +70,7 @@ export async function serverIsOrganizationAdmin(userId: string, organizationId: 
   const db = getAdminFirestore();
   const orgSnap = await db.collection('organizations').doc(organizationId).get();
   if (!orgSnap.exists) return false;
-  const adminUserIds = orgSnap.data()?.adminUserIds;
-  return Array.isArray(adminUserIds) && adminUserIds.includes(userId);
+  return isOrganizationAdminMember(userId, orgSnap.data());
 }
 
 /**
@@ -442,8 +442,10 @@ export async function serverReserveMilestonePayout(params: {
     if (!isCreator && !isPlatformAdmin && currentContract.organizationId) {
       const orgRef = db.collection('organizations').doc(currentContract.organizationId);
       const orgSnap = await txn.get(orgRef);
-      const adminUserIds = orgSnap.exists ? orgSnap.data()?.adminUserIds : undefined;
-      isVerifiedOrgAdmin = Array.isArray(adminUserIds) && adminUserIds.includes(authorizedByUserId);
+      isVerifiedOrgAdmin = isOrganizationAdminMember(
+        authorizedByUserId,
+        orgSnap.exists ? orgSnap.data() : undefined
+      );
     }
     if (!isCreator && !isVerifiedOrgAdmin && !isPlatformAdmin) {
       throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can release escrow funds.');
