@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { User, Sparkles, Globe, ArrowRight } from 'lucide-react';
 import { useAuth, getAuthErrorMessage } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { StructuredLocation, ROLE_DEFINITIONS } from '../../types';
+import { StructuredLocation, ROLE_DEFINITIONS, mapPersonaToRole } from '../../types';
 import { BackNavButton } from '../layout/BackNavButton';
 import { HierarchicalLocationSelector } from '../common/HierarchicalLocationSelector';
 import { MultiSelectDropdown } from '../common/MultiSelectDropdown';
@@ -32,7 +32,7 @@ export const HIRING_INTEREST_OPTIONS = PRESET_HIRING_INTERESTS;
 export const TALENT_TYPE_OPTIONS = PRESET_TALENT_TYPES;
 
 export const CreatorOnboardingPage: React.FC = () => {
-  const { user, profile, activeRole, completeIndividualOnboarding } = useAuth();
+  const { user, profile, completeIndividualOnboarding } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -48,7 +48,7 @@ export const CreatorOnboardingPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const homeRoute = ROLE_DEFINITIONS[activeRole]?.homeRoute || '/creator/dashboard';
+  const homeRoute = ROLE_DEFINITIONS[mapPersonaToRole('client')]?.homeRoute || '/creator/dashboard';
 
   if (profile && profile.onboardingCompleted === true) {
     return <Navigate to={homeRoute} replace />;
