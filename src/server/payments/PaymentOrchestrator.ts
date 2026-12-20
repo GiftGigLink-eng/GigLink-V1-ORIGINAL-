@@ -85,7 +85,7 @@ export class PaymentOrchestrator {
   public async initializeMilestoneEscrow(
     contract: GigLinkContract,
     milestone: ContractMilestone,
-    options?: { preferredProvider?: PaymentProvider }
+    options?: { preferredProvider?: PaymentProvider; refundReference?: string }
   ): Promise<ProviderPaymentIntent> {
     assertPaymentsActive('PaymentOrchestrator.initializeMilestoneEscrow');
 
@@ -284,7 +284,7 @@ export class PaymentOrchestrator {
     milestone: ContractMilestone,
     reason?: string,
     options?: { preferredProvider?: PaymentProvider }
-  ): Promise<{ refundId: string; provider: PaymentProvider; providerRefundReference: string }> {
+  ): Promise<{ refundId: string; provider: PaymentProvider; providerRefundReference: string; status: 'pending' | 'succeeded' | 'failed' }> {
     assertPaymentsActive('PaymentOrchestrator.executeMilestoneRefund');
 
     const currentState = milestone.paymentState;
@@ -307,12 +307,14 @@ export class PaymentOrchestrator {
       transactionReference,
       amount: milestone.fundedAmount || milestone.amount,
       reason,
+      reference: options?.refundReference,
     });
 
     return {
       refundId: res.refundId,
       provider: adapter.provider,
-      providerRefundReference: res.refundId,
+      providerRefundReference: options?.refundReference || res.refundId,
+      status: res.status,
     };
   }
 
