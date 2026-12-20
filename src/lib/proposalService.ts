@@ -88,32 +88,34 @@ export async function fetchAuthoritativeTalentData(talentId: string): Promise<{
   volumeTier?: string;
   identityVerified: boolean;
 }> {
-  let displayName = 'Verified Talent';
+  let displayName = 'GigLink member';
   let email = '';
-  let trustScore = 80;
-  let trustTier = 'Emerging';
-  let volumeTier = 'none';
+  let trustScore = 0;
+  let trustTier = 'Unverified';
+  const volumeTier = 'none';
   let identityVerified = false;
 
-  try {
-    const userDoc = await getDoc(doc(db, 'users', talentId));
-    if (userDoc.exists()) {
-      const uData = userDoc.data();
-      displayName = uData.displayName || displayName;
-      email = uData.email || email;
-      identityVerified = Boolean(uData.identityVerified);
-    }
+  // These values affect eligibility and must come from Firebase, never optimistic defaults.
+  const userDoc = await getDoc(doc(db, 'users', talentId));
+  if (!userDoc.exists()) {
+    throw new Error('Unable to verify the applicant account. Please try again.');
+  }
 
-    const passportDoc = await getDoc(doc(db, 'publicTrustPassports', talentId));
-    if (passportDoc.exists()) {
-      const pData = passportDoc.data() as PublicTrustPassport;
-      trustScore = typeof pData.trustScore === 'number' ? pData.trustScore : trustScore;
-      trustTier = pData.trustTier || trustTier;
-      identityVerified = pData.identityVerified ?? identityVerified;
-      displayName = pData.displayName || displayName;
-    }
-  } catch {
-    // In-memory or fallback defaults
+  const userData = userDoc.data();
+  displayName = userData.displayName || displayName;
+  email = userData.email || email;
+  identityVerified = Boolean(userData.identityVerified);
+
+  const passportDoc = await getDoc(doc(db, 'publicTrustPassports', talentId));
+  if (passportDoc.exists()) {
+    const passportData = passportDoc.data() as PublicTrustPassport;
+    trustScore =
+      typeof passportData.trustScore === 'number' && Number.isFinite(passportData.trustScore)
+        ? passportData.trustScore
+        : 0;
+    trustTier = passportData.trustTier || trustTier;
+    identityVerified = passportData.identityVerified ?? identityVerified;
+    displayName = passportData.displayName || displayName;
   }
 
   return {
