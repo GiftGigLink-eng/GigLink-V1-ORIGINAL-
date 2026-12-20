@@ -398,6 +398,7 @@ export async function serverReserveMilestonePayout(params: {
   contractId: string;
   milestoneId: string;
   authorizedByUserId: string;
+  isPlatformAdmin?: boolean;
 }): Promise<{
   status: 'reserved' | 'already_reserved' | 'already_finalized';
   payoutReference: string;
@@ -406,7 +407,7 @@ export async function serverReserveMilestonePayout(params: {
 }> {
   assertPaymentsActive('serverReserveMilestonePayout');
 
-  const { contractId, milestoneId, authorizedByUserId } = params;
+  const { contractId, milestoneId, authorizedByUserId, isPlatformAdmin = false } = params;
 
   if (isTestIsolationActive()) {
     const memContract = await getContract(contractId);
@@ -438,13 +439,13 @@ export async function serverReserveMilestonePayout(params: {
     }
     const isCreator = authorizedByUserId === currentContract.creatorId;
     let isVerifiedOrgAdmin = false;
-    if (!isCreator && currentContract.organizationId) {
+    if (!isCreator && !isPlatformAdmin && currentContract.organizationId) {
       const orgRef = db.collection('organizations').doc(currentContract.organizationId);
       const orgSnap = await txn.get(orgRef);
       const adminUserIds = orgSnap.exists ? orgSnap.data()?.adminUserIds : undefined;
       isVerifiedOrgAdmin = Array.isArray(adminUserIds) && adminUserIds.includes(authorizedByUserId);
     }
-    if (!isCreator && !isVerifiedOrgAdmin) {
+    if (!isCreator && !isVerifiedOrgAdmin && !isPlatformAdmin) {
       throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can release escrow funds.');
     }
 
