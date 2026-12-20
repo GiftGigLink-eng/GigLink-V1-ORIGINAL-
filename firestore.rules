@@ -333,6 +333,10 @@ service cloud.firestore {
                        (!('identityVerified' in incoming()) || incoming().identityVerified == false) &&
                        (!('isIdentityVerified' in incoming()) || incoming().isIdentityVerified == false);
       allow update: if isValidId(userId) &&
+                       (!((!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true) &&
+                          ('onboardingCompleted' in incoming()) && incoming().onboardingCompleted == true) ||
+                        (isOwner(userId) && ('primaryPersona' in incoming()) &&
+                         incoming().primaryPersona == incoming().activePersona)) &&
                        (!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true ||
                         (incoming().onboardingCompleted == true &&
                          incoming().activePersona == existing().activePersona &&
