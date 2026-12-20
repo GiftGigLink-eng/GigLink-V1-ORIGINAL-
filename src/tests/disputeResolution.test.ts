@@ -253,52 +253,30 @@ export async function runPhase6Tests(): Promise<{ passed: number; total: number;
     }
   });
 
-  // 8. Accept Mutual Cancellation & Atomic Settlement
-  let settledContract: GigLinkContract = contractWithProposal;
-  await test('Execute Accept Mutual Cancellation: Financial settlement executed with zero rounding loss', async () => {
-    const res = await respondToCancellationProposal({
-      contractId: contractWithProposal.id,
-      proposalId,
-      userId: 'talent_p6', // Counterparty responds
-      decision: 'accept',
-      responseNote: 'Agreed to settlement terms.',
-    });
-    settledContract = res.contract;
-    if (settledContract.status !== 'cancelled') {
-      throw new Error(`Expected contract status 'cancelled', got '${settledContract.status}'`);
+  // 8. Mutual cancellation acceptance must fail closed until provider-backed settlement exists.
+  await test('Mutual Cancellation: Acceptance is blocked without provider-confirmed settlement', async () => {
+    const { getContract } = await import('../lib/contractService');
+    const before = await getContract(contractWithProposal.id);
+    let rejected = false;
+    try {
+      await respondToCancellationProposal({
+        contractId: contractWithProposal.id,
+        proposalId,
+        userId: 'talent_p6',
+        decision: 'accept',
+        responseNote: 'Agreed to settlement terms.',
+      });
+    } catch (error: any) {
+      rejected = /provider-confirmed settlement/i.test(error.message);
     }
-    if (settledContract.disputeStatus !== 'resolved_mutual_agreement') {
-      throw new Error(`Expected disputeStatus 'resolved_mutual_agreement', got '${settledContract.disputeStatus}'`);
+    if (!rejected) throw new Error('Acceptance must be rejected until provider-confirmed settlement is implemented.');
+    const after = await getContract(contractWithProposal.id);
+    if (before?.status !== after?.status || after?.status === 'cancelled') {
+      throw new Error('Blocked acceptance must not cancel or otherwise settle the contract.');
     }
-    if (!res.ledgerRecords || res.ledgerRecords.length !== 2) {
-      throw new Error(`Expected 2 financial ledger records (refund & talent release), got ${res.ledgerRecords?.length}`);
-    }
-
-    // Verify Zero Rounding Loss
-    const refundRecord = res.ledgerRecords.find((r) => r.type === 'refund_completed');
-    const releaseRecord = res.ledgerRecords.find((r) => r.type === 'milestone_released');
-    if (!refundRecord || !releaseRecord) {
-      throw new Error('Missing refund or release ledger record');
-    }
-    if (refundRecord.amount !== 400) {
-      throw new Error(`Expected refund amount 400, got ${refundRecord.amount}`);
-    }
-    if (releaseRecord.amount !== 600) {
-      throw new Error(`Expected gross release 600, got ${releaseRecord.amount}`);
-    }
-    if (releaseRecord.platformFeeAmount !== 30) {
-      throw new Error(`Expected 5% platform fee 30, got ${releaseRecord.platformFeeAmount}`);
-    }
-    if (releaseRecord.netTalentAmount !== 570) {
-      throw new Error(`Expected net talent amount 570, got ${releaseRecord.netTalentAmount}`);
-    }
-    // Cent reconciliation: 400 (Client) + 30 (Fee) + 570 (Net Talent) = 1000 (Held Escrow)
-    const totalReconciled = refundRecord.amount + releaseRecord.platformFeeAmount + releaseRecord.netTalentAmount;
-    if (totalReconciled !== 1000) {
-      throw new Error(`Total reconciled ${totalReconciled} does not equal held escrow 1000`);
-    }
+    const proposal = after?.cancellationProposals?.find((p) => p.id === proposalId);
+    if (proposal?.status !== 'pending') throw new Error('Blocked acceptance must leave the proposal pending.');
   });
-
   // 9. Admin Arbitration Test Setup
   const adminTestContractId = `contract_p6_admin_${Date.now()}`;
   const adminBaseContract: GigLinkContract = {
@@ -323,27 +301,28 @@ export async function runPhase6Tests(): Promise<{ passed: number; total: number;
     }
   });
 
-  await test('Execute Admin Arbitration: Platform Admin executes binding split verdict', async () => {
-    const res = await executeAdminArbitration({
-      contractId: adminTestContractId,
-      adminId: 'admin_root',
-      userIsAdmin: true,
-      verdictType: 'split_settlement',
-      clientRefundAmount: 500,
-      talentReleaseGrossAmount: 500,
-      adminNotes: 'Deliverables partially delivered with minor deficiencies.',
-    });
-    if (res.contract.status !== 'cancelled') {
-      throw new Error(`Expected status 'cancelled', got '${res.contract.status}'`);
+  await test('Admin Arbitration: Verdict execution is blocked without provider-confirmed settlement', async () => {
+    let rejected = false;
+    try {
+      await executeAdminArbitration({
+        contractId: adminTestContractId,
+        adminId: 'admin_root',
+        userIsAdmin: true,
+        verdictType: 'split_settlement',
+        clientRefundAmount: 500,
+        talentReleaseGrossAmount: 500,
+        adminNotes: 'Deliverables partially delivered with minor deficiencies.',
+      });
+    } catch (error: any) {
+      rejected = /provider-confirmed refund and payout orchestration/i.test(error.message);
     }
-    if (res.contract.disputeStatus !== 'resolved_admin_arbitration') {
-      throw new Error(`Expected disputeStatus 'resolved_admin_arbitration', got '${res.contract.disputeStatus}'`);
-    }
-    if (res.verdict.talentReleaseFeeAmount !== 25 || res.verdict.talentReleaseNetAmount !== 475) {
-      throw new Error(`Fee or net talent amount incorrect on 500 gross (Fee: ${res.verdict.talentReleaseFeeAmount}, Net: ${res.verdict.talentReleaseNetAmount})`);
+    if (!rejected) throw new Error('Admin arbitration must be rejected until provider-confirmed settlement is implemented.');
+    const { getContract } = await import('../lib/contractService');
+    const after = await getContract(adminTestContractId);
+    if (after?.status === 'cancelled' || after?.disputeStatus === 'resolved_admin_arbitration') {
+      throw new Error('Blocked arbitration must not resolve or cancel the contract.');
     }
   });
-
   // 10. Dispute Evidence Access Control Tests
   await test('Dispute Evidence: Stranger blocked from submitting evidence to dispute', () => {
     const check = canAddDisputeEvidence(adminBaseContract, 'dispute_nonexistent', 'stranger_user', false);
