@@ -38,7 +38,7 @@ jobs:
         run: bun run lint
 
       - name: Isolated unit tests
-        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts src/test/payoutReconciliation.test.ts src/test/contractPartyAuthorization.test.ts src/test/refundReference.test.ts src/test/otpDisabled.test.ts src/test/firestorePersonaRules.test.ts src/test/firebaseAdminTarget.test.ts
+        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts src/test/payoutReconciliation.test.ts src/test/contractPartyAuthorization.test.ts src/test/refundReference.test.ts src/test/otpDisabled.test.ts src/test/firestorePersonaRules.test.ts src/test/firebaseAdminTarget.test.ts src/test/disputeSettlementFailClosed.test.ts
 
       - name: Production build
         run: bun run build
