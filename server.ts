@@ -30,7 +30,6 @@ import {
   serverRecordMilestonePayoutSuccess as recordMilestonePayoutSuccess,
   serverRecordMilestonePayoutFailure as recordMilestonePayoutFailure,
   serverReconcileMilestonePayout as reconcileMilestonePayout,
-  serverCheckAndRecordWebhookEvent as checkAndRecordWebhookEvent,
   serverGetWebhookEventRecord as getWebhookEventRecord,
   serverRecordWebhookEventPermanentFailure as recordWebhookEventPermanentFailure,
   serverGetTalentPayoutAccount as getTalentPayoutAccount,
@@ -96,14 +95,11 @@ async function startServer() {
 
       const event = verification.event;
 
-      // Webhook Idempotency Check
-      const { isDuplicate } = await checkAndRecordWebhookEvent({
-        id: event.id,
-        type: event.type,
-        created: event.created,
-      });
-
-      if (isDuplicate) {
+      // Read-only idempotency check. Never mark an event processed before its
+      // business operation commits. Funding events are marked processed atomically
+      // with the contract and ledger update inside recordMilestoneFunded().
+      const existingEvent = await getWebhookEventRecord(event.id);
+      if (existingEvent?.status === 'processed') {
         console.log(`[Stripe Webhook] Duplicate event ignored: ${event.id}`);
         return res.status(200).json({ received: true, status: 'duplicate_ignored' });
       }
