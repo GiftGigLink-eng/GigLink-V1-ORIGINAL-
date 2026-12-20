@@ -8,6 +8,7 @@ import {
   shouldShowProfileRecovery,
 } from '../lib/authHydration';
 import { getAuthErrorMessage } from '../context/AuthContext';
+import { getRoleGuardedRedirect } from '../lib/authNavigationService';
 import {
   createDeduplicatedSyncRunner,
   resolveFirebaseApiKey,
@@ -15,6 +16,22 @@ import {
 } from '../lib/firebaseConfig';
 
 describe('Authentication profile hydration', () => {
+  it('does not redirect an unauthorized profile-stored admin role back to the admin route', () => {
+    const user = { uid: firebaseUser.uid, email: firebaseUser.email, emailVerified: true };
+    const profile = buildDefaultProfile(firebaseUser);
+    profile.onboardingCompleted = true;
+    const redirect = getRoleGuardedRedirect(user, profile, ['talent'], 'admin', ['admin'], '/admin/dashboard');
+    expect(redirect).toBe('/talent/dashboard');
+  });
+
+  it('allows the admin route only when the verified token-derived role list includes admin', () => {
+    const user = { uid: firebaseUser.uid, email: firebaseUser.email, emailVerified: true };
+    const profile = buildDefaultProfile(firebaseUser);
+    profile.onboardingCompleted = true;
+    const redirect = getRoleGuardedRedirect(user, profile, ['admin'], 'admin', ['admin'], '/admin/dashboard');
+    expect(redirect).toBeNull();
+  });
+
   const firebaseUser = {
     uid: 'user_123',
     email: 'talent@example.com',
