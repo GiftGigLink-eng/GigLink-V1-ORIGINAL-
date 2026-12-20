@@ -34,6 +34,7 @@ import {
   ExperienceItem,
   EducationItem,
   CertificationItem,
+  PartnerServiceOffering,
   SocialLinks,
   UnifiedProfileData,
   IdentityDocumentType,
@@ -135,6 +136,7 @@ interface AuthContextType {
     twitterUrl?: string;
     initialProjectProof?: Omit<ProjectProof, 'id' | 'verificationStatus' | 'verifierUid' | 'verifierName' | 'verifiedAt'>;
     initialExperience?: Omit<ExperienceItem, 'id'>;
+    partnerServices?: PartnerServiceOffering[];
     hiringInterests?: string[];
     talentTypes?: string[];
     customHiringNeed?: string;
@@ -806,6 +808,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     twitterUrl?: string;
     initialProjectProof?: Omit<ProjectProof, 'id' | 'verificationStatus' | 'verifierUid' | 'verifierName' | 'verifiedAt'>;
     initialExperience?: Omit<ExperienceItem, 'id'>;
+    partnerServices?: PartnerServiceOffering[];
     hiringInterests?: string[];
     talentTypes?: string[];
     customHiringNeed?: string;
@@ -885,6 +888,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           },
           ...(initialProofs.length > 0 ? { projectProofs: initialProofs } : {}),
           ...(initialExp.length > 0 ? { experience: initialExp } : {}),
+          ...(data.partnerServices ? { partnerServices: data.partnerServices } : {}),
           ...(data.hiringInterests ? { hiringInterests: data.hiringInterests } : {}),
           ...(data.talentTypes ? { talentTypes: data.talentTypes } : {}),
           ...(data.customHiringNeed ? { customHiringNeed: data.customHiringNeed } : {}),
