@@ -204,10 +204,18 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
         throw new Error(data.error || 'Failed to process refund.');
       }
 
+      if (data.contract) onContractUpdated(data.contract);
+      if (data.status === 'failed') {
+        setActionError(data.error || 'The provider could not complete the refund. Funds remain held.');
+        setRefundModalMilestone(null);
+        setRefundReason('');
+        await fetchLedger();
+        return;
+      }
+
       setActionSuccess(data.status === 'pending' ? `Refund request submitted for "${refundModalMilestone.title}"; awaiting provider confirmation.` : `Refund confirmed for "${refundModalMilestone.title}".`);
       setRefundModalMilestone(null);
       setRefundReason('');
-      onContractUpdated(data.contract);
       await fetchLedger();
     } catch (err: any) {
       setActionError(err.message || 'Failed to process refund.');
