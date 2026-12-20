@@ -649,74 +649,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const sendOtpCode = async (
-    targetEmail?: string,
-    force?: boolean
+    _targetEmail?: string,
+    _force?: boolean
   ): Promise<{ success: boolean; cooldownRemaining: number; devCode?: string }> => {
-    const email = targetEmail || auth.currentUser?.email || profile?.email;
-    const userId = auth.currentUser?.uid || profile?.uid;
-    if (!email) throw new Error('No email address provided.');
-
-    let idToken: string | undefined;
-    if (auth.currentUser) {
-      try {
-        idToken = await auth.currentUser.getIdToken();
-      } catch (e) {
-        console.warn('Could not fetch idToken for OTP dispatch:', e);
-      }
-    }
-
-    try {
-      const data = await postApi(
-        '/api/auth/otp/send',
-        { email, userId, force },
-        idToken ? { Authorization: `Bearer ${idToken}` } : undefined
-      );
-
-      return {
-        success: true,
-        cooldownRemaining: data.cooldownRemaining || 60,
-        devCode: data.devCode,
-      };
-    } catch (error: any) {
-      if (error?.status === 429) {
-        error.code = 'auth/too-many-requests';
-      }
-      throw error;
-    }
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error('Please sign in before requesting email verification.');
+    const idToken = await currentUser.getIdToken(true);
+    const data = await postApi('/api/auth/otp/send', {}, { Authorization: `Bearer ${idToken}` });
+    return { success: Boolean(data.success), cooldownRemaining: 60 };
   };
 
-  const verifyOtpCode = async (otp: string, targetEmail?: string): Promise<boolean> => {
-    const email = targetEmail || auth.currentUser?.email || profile?.email;
-    const userId = auth.currentUser?.uid || profile?.uid;
-    if (!email) throw new Error('No email address provided.');
-
-    let idToken: string | undefined;
-    if (auth.currentUser) {
-      try {
-        idToken = await auth.currentUser.getIdToken();
-      } catch (e) {
-        console.warn('Could not fetch idToken for OTP verification:', e);
-      }
-    }
-
-    const data = await postApi(
-      '/api/auth/otp/verify',
-      { otp, email, userId },
-      idToken ? { Authorization: `Bearer ${idToken}` } : undefined
-    );
-
-    // If server returned oobCode and user is in browser, apply action code locally as backup
-    if (data.oobCode) {
-      try {
-        await applyActionCode(auth, data.oobCode);
-      } catch {
-        // Ignored if already applied server-side
-      }
-    }
-
-    // Reload auth state and update context
-    await reloadUser();
-    return true;
+  // A numeric code is not authoritative evidence of Firebase email ownership.
+  // Only a freshly reloaded Firebase Auth record can confirm verification.
+  const verifyOtpCode = async (_otp: string, _targetEmail?: string): Promise<boolean> => {
+    const updatedUser = await reloadUser();
+    return Boolean(updatedUser?.emailVerified);
   };
 
   const resendVerificationEmail = async () => {
