@@ -66,6 +66,9 @@ service cloud.firestore {
              (data.activePersona == 'learner' || data.activePersona == 'partner' ||
               data.activePersona == 'client' || data.activePersona == 'organization_admin') &&
               (!('primaryPersona' in data) || data.primaryPersona == 'learner' || data.primaryPersona == 'partner' || data.primaryPersona == 'client' || data.primaryPersona == 'organization_admin') &&
+              (!('activeRole' in data) || (data.activeRole is string && data.activeRole != 'admin')) &&
+              (!('allowedRoles' in data) || (data.allowedRoles is list && !data.allowedRoles.hasAny(['admin']))) &&
+              (!('role' in data) || data.role != 'admin') &&
              (!('photoURL' in data) || data.photoURL == null || isValidPhotoUrl(data.photoURL));
     }
 
