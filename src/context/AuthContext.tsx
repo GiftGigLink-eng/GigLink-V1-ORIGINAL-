@@ -254,6 +254,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     allowedRoles.push('admin');
   }
 
+  // Never trust a profile-stored admin role; only a verified Firebase custom claim can activate it.
+  useEffect(() => {
+    if (!profile) return;
+    const rawRole = profile.activeRole === 'client' ? 'creator' : profile.activeRole;
+    const personaFallback = mapPersonaToRole(resolvePrimaryPersona(profile.primaryPersona, profile.activePersona));
+    const resolvedRole: GigLinkRole =
+      rawRole === 'admin' && !isTokenAdmin ? personaFallback : (rawRole as GigLinkRole) || personaFallback;
+    setActiveRole(resolvedRole);
+  }, [profile, isTokenAdmin]);
+
   // Test initial connection to Firestore backend per Firebase Integration guidelines
   useEffect(() => {
     let isMounted = true;
@@ -454,9 +464,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             const data = docSnap.data() as UserProfile;
             setProfile(data);
             const rawRole = (data.activeRole as string) === 'client' ? 'creator' : data.activeRole;
-            const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
+            const resolvedPersona = resolvePrimaryPersona(data.primaryPersona, data.activePersona);
+            const personaFallback = mapPersonaToRole(resolvedPersona);
+            const derivedRole: GigLinkRole =
+              rawRole === 'admin' && !isTokenAdmin ? personaFallback : (rawRole as GigLinkRole) || personaFallback;
             setActiveRole(derivedRole);
-            setActivePersona(resolvePrimaryPersona(data.primaryPersona, data.activePersona || mapRoleToPersona(derivedRole)));
+            setActivePersona(resolvedPersona);
             profileReady = true;
             setProfileHydrationStatus('ready');
             setProfileHydrationError(null);
