@@ -583,7 +583,8 @@ export class PaystackAdapter implements PaymentAdapter {
     const data = event.data || {};
     const metadata = data.metadata || {};
 
-    const eventId = String(data.id || `${eventType}_${data.reference || Date.now()}`);
+    // Provider object IDs repeat across lifecycle events; include event type so pending cannot suppress processed/failed.
+    const eventId = `${eventType}_${data.id || data.refund_reference || data.reference || data.transaction_reference || Date.now()}`;
     let contractId = metadata.contractId;
     let milestoneId = metadata.milestoneId;
     const paymentReference = eventType.startsWith('refund.') ? data.refund_reference : data.reference;
