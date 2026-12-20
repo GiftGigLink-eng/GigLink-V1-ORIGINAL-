@@ -663,6 +663,9 @@ service cloud.firestore {
                          ((!(('disputeStatus' in existing()) && (existing().disputeStatus == 'open' || existing().disputeStatus == 'under_admin_review'))) || (incoming().milestones == existing().milestones)) &&
                          isNoDisputedMilestoneTampered(existing().milestones, incoming().milestones)
                        )) &&
+                       // Contract signatures are personal acts: each party may only change their own acceptance record.
+                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['creatorAcceptance']) || request.auth.uid == existing().creatorId || isAdmin()) &&
+                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['talentAcceptance']) || request.auth.uid == existing().talentId || isAdmin()) &&
                        // C2B1-F02: Ordinary authenticated participants cannot directly mutate lifecycle-sensitive milestone fields on active contracts
                        (isAdmin() || existing().status != 'active' || incoming().milestones == existing().milestones || isNoMilestoneLifecycleTampered(existing().milestones, incoming().milestones));
 
