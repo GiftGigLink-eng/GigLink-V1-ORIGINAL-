@@ -35,6 +35,8 @@ import {
   serverGetTalentPayoutAccount as getTalentPayoutAccount,
   serverSetTalentPayoutAccount as setTalentPayoutAccount,
   serverGetContractLedgerRecords as getContractLedgerRecords,
+  serverGetContract as getServerContract,
+  serverIsOrganizationAdmin,
 } from './src/server/payments/serverFinancialLedgerService';
 import { getContract, persistContract } from './src/lib/contractService';
 import {
@@ -756,13 +758,14 @@ async function startServer() {
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
-      const { contractId, milestoneId, userIsOrgAdmin } = req.body || {};
+      const { contractId, milestoneId } = req.body || {};
 
       if (!contractId || !milestoneId) {
         return res.status(400).json({ error: 'Missing release parameters (contractId, milestoneId).' });
       }
 
-      const contract = await getContract(contractId);
+      // Use the Admin SDK contract record; never authorize a payout from client cache data.
+      const contract = await getServerContract(contractId);
       if (!contract) {
         return res.status(404).json({ error: `Contract ${contractId} not found.` });
       }
@@ -772,7 +775,10 @@ async function startServer() {
         return res.status(403).json({ error: 'Unauthorized: Talent cannot release their own escrow funds.' });
       }
 
-      const isClient = callerUid === contract.creatorId || authUser.isCeo || (Boolean(userIsOrgAdmin) && Boolean(contract.organizationId));
+      const isVerifiedOrgAdmin = contract.organizationId
+        ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+        : false;
+      const isClient = callerUid === contract.creatorId || authUser.isCeo || isVerifiedOrgAdmin;
       if (!isClient) {
         return res.status(403).json({ error: 'Unauthorized: Only the contract Client/Creator or Admin can release escrow funds.' });
       }
@@ -783,7 +789,6 @@ async function startServer() {
         contractId,
         milestoneId,
         authorizedByUserId: callerUid,
-        userIsOrgAdmin: isClient && callerUid !== contract.creatorId,
       });
 
       if (reservation.status === 'already_finalized') {
