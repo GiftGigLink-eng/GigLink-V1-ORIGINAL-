@@ -911,10 +911,14 @@ async function startServer() {
         return res.status(404).json({ error: `Contract ${contractId} not found.` });
       }
 
+      const isVerifiedOrgAdmin = contract.organizationId
+        ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+        : false;
       const isParticipant =
         callerUid === contract.creatorId ||
         callerUid === contract.talentId ||
-        authUser.isCeo;
+        authUser.isCeo ||
+        isVerifiedOrgAdmin;
       if (!isParticipant) {
         return res.status(403).json({ error: 'Unauthorized to reconcile payout for this contract.' });
       }
