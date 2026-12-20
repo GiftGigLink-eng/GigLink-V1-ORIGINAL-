@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { Building, Globe, Sparkles, ArrowRight, ShieldCheck, CheckCircle2, Award, FileText, User } from 'lucide-react';
 import { useAuth, getAuthErrorMessage } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { ROLE_DEFINITIONS } from '../../types';
+import { ROLE_DEFINITIONS, mapPersonaToRole } from '../../types';
 import { BackNavButton } from '../layout/BackNavButton';
 
 const INSTITUTION_TYPE_OPTIONS = [
@@ -24,7 +24,7 @@ const ISSUED_CREDENTIAL_TYPES = [
 ];
 
 export const InstitutionOnboardingPage: React.FC = () => {
-  const { profile, activeRole, completeOrganizationOnboarding } = useAuth();
+  const { profile, completeOrganizationOnboarding } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -40,7 +40,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const homeRoute = ROLE_DEFINITIONS[activeRole]?.homeRoute || '/admin/dashboard';
+  const homeRoute = ROLE_DEFINITIONS[mapPersonaToRole('organization_admin')]?.homeRoute || '/enterprise/dashboard';
 
   if (profile && profile.onboardingCompleted === true) {
     return <Navigate to={homeRoute} replace />;
