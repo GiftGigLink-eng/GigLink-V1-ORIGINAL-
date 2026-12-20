@@ -943,18 +943,21 @@ async function startServer() {
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
-      const { contractId, milestoneId, reason, userIsOrgAdmin } = req.body || {};
+      const { contractId, milestoneId, reason } = req.body || {};
 
       if (!contractId || !milestoneId) {
         return res.status(400).json({ error: 'Missing refund parameters (contractId, milestoneId).' });
       }
 
-      const contract = await getContract(contractId);
+      const contract = await getServerContract(contractId);
       if (!contract) {
         return res.status(404).json({ error: `Contract ${contractId} not found.` });
       }
 
-      const isClient = callerUid === contract.creatorId || authUser.isCeo || (Boolean(userIsOrgAdmin) && Boolean(contract.organizationId));
+      const isVerifiedOrgAdmin = contract.organizationId
+        ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+        : false;
+      const isClient = callerUid === contract.creatorId || authUser.isCeo || isVerifiedOrgAdmin;
       if (!isClient) {
         return res.status(403).json({ error: 'Unauthorized: Only the client or platform admin can authorize a refund.' });
       }
@@ -982,7 +985,7 @@ async function startServer() {
         refundId: refundResult.refundId, // Deprecated compatibility alias
         paymentProvider: refundResult.provider,
         provider: refundResult.provider as any,
-        userIsOrgAdmin: isClient && callerUid !== contract.creatorId,
+        userIsOrgAdmin: isVerifiedOrgAdmin || authUser.isCeo,
       });
 
       return res.json({
@@ -1150,11 +1153,19 @@ async function startServer() {
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
-      const { contractId, milestoneId, decision, feedback, userIsOrgAdmin, idempotencyKey } = req.body || {};
+      const { contractId, milestoneId, decision, feedback, idempotencyKey } = req.body || {};
 
       if (!contractId || !milestoneId || !decision) {
         return res.status(400).json({ error: 'Missing required parameters: contractId, milestoneId, decision.' });
       }
+
+      const contract = await getServerContract(contractId);
+      if (!contract) {
+        return res.status(404).json({ error: `Contract ${contractId} not found.` });
+      }
+      const isVerifiedOrgAdmin = contract.organizationId
+        ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+        : false;
 
       const result = await serverReviewDeliverable({
         contractId,
@@ -1162,7 +1173,7 @@ async function startServer() {
         callerUid,
         decision,
         feedback,
-        userIsOrgAdmin: Boolean(userIsOrgAdmin),
+        userIsOrgAdmin: isVerifiedOrgAdmin,
         idempotencyKey,
       });
 
