@@ -628,7 +628,7 @@ export async function acceptContract(
     throw new Error(`Contract ${contractId} not found.`);
   }
 
-  const isCreator = currentUserId === contract.creatorId || userIsOrgAdmin;
+  const isCreator = currentUserId === contract.creatorId;
   const isTalent = currentUserId === contract.talentId;
 
   if (!isCreator && !isTalent) {
@@ -696,7 +696,7 @@ export async function activateContract(
     throw new Error(`Contract ${contractId} not found.`);
   }
 
-  const isCreator = currentUserId === contract.creatorId || userIsOrgAdmin;
+  const isCreator = currentUserId === contract.creatorId;
   const isTalent = currentUserId === contract.talentId;
 
   if (!isCreator && !isTalent) {
