@@ -75,7 +75,7 @@ export function getStableRefundReference(
   attempt: number = 1
 ): string {
   const contract = (contractId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  const milestone = (milestoneId || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
+  const milestone = (milestoneId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   const suffix = attempt > 1 ? `_att${attempt}` : '';
   const reference = `pstk_ref_${contract}_${milestone}${suffix}`;
   if (contract.length === 0 || milestone.length === 0 || reference.length < 8 || reference.length > 64) {
