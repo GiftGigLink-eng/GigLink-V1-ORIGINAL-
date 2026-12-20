@@ -65,6 +65,7 @@ service cloud.firestore {
              data.activePersona is string &&
              (data.activePersona == 'learner' || data.activePersona == 'partner' ||
               data.activePersona == 'client' || data.activePersona == 'organization_admin') &&
+              (!('primaryPersona' in data) || data.primaryPersona == 'learner' || data.primaryPersona == 'partner' || data.primaryPersona == 'client' || data.primaryPersona == 'organization_admin') &&
              (!('photoURL' in data) || data.photoURL == null || isValidPhotoUrl(data.photoURL));
     }
 
@@ -328,19 +329,34 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isVerifier() || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) &&
+                       !('primaryPersona' in incoming()) &&
                        (!('identityVerified' in incoming()) || incoming().identityVerified == false) &&
                        (!('isIdentityVerified' in incoming()) || incoming().isIdentityVerified == false);
-      allow update: if isValidId(userId) && (
-                       isAdmin() ||
-                       (isOwner(userId) && isValidUser(incoming()) &&
-                        incoming().uid == existing().uid &&
-                        (!('identityVerified' in incoming()) ||
-                         (!('identityVerified' in existing()) && incoming().identityVerified == false) ||
-                         incoming().identityVerified == existing().identityVerified) &&
-                        (!('isIdentityVerified' in incoming()) ||
-                         (!('isIdentityVerified' in existing()) && incoming().isIdentityVerified == false) ||
-                         incoming().isIdentityVerified == existing().isIdentityVerified))
-                     );
+      allow update: if isValidId(userId) &&
+                       (!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true ||
+                        (incoming().onboardingCompleted == true &&
+                         incoming().activePersona == existing().activePersona &&
+                         (!('activeRole' in existing()) || incoming().activeRole == existing().activeRole) &&
+                         (!('allowedRoles' in existing()) || incoming().allowedRoles == existing().allowedRoles) &&
+                         (!('availablePersonas' in existing()) || incoming().availablePersonas == existing().availablePersonas) &&
+                         (!('role' in existing()) || incoming().role == existing().role))) &&
+                       (!('primaryPersona' in existing()) ||
+                        incoming().primaryPersona == existing().primaryPersona ||
+                        (isOwner(userId) &&
+                         (!('onboardingCompleted' in existing()) || existing().onboardingCompleted != true) &&
+                         incoming().onboardingCompleted == true &&
+                         incoming().primaryPersona == incoming().activePersona)) &&
+                       (
+                         isAdmin() ||
+                         (isOwner(userId) && isValidUser(incoming()) &&
+                          incoming().uid == existing().uid &&
+                          (!('identityVerified' in incoming()) ||
+                           (!('identityVerified' in existing()) && incoming().identityVerified == false) ||
+                           incoming().identityVerified == existing().identityVerified) &&
+                          (!('isIdentityVerified' in incoming()) ||
+                           (!('isIdentityVerified' in existing()) && incoming().isIdentityVerified == false) ||
+                           incoming().isIdentityVerified == existing().isIdentityVerified))
+                       );
     }
 
     // ==========================================
