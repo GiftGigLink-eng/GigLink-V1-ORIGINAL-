@@ -540,6 +540,67 @@ export async function serverReserveMilestonePayout(params: {
   });
 }
 
+
+/** Provider-confirmed refund failure: restore held state without recording a successful refund. */
+export async function serverRecordMilestoneRefundFailure(params: {
+  contractId: string;
+  milestoneId: string;
+  providerRefundReference: string;
+  reason?: string;
+}): Promise<{ contract: GigLinkContract; milestone: ContractMilestone; status: 'failed' | 'ignored' }> {
+  assertPaymentsActive('serverRecordMilestoneRefundFailure');
+  const { contractId, milestoneId, providerRefundReference, reason } = params;
+  if (isTestIsolationActive()) {
+    const contract = await getContract(contractId);
+    if (!contract) throw new Error(`Contract ${contractId} not found.`);
+    const milestone = contract.milestones.find((item) => item.id === milestoneId);
+    if (!milestone) throw new Error(`Milestone ${milestoneId} not found.`);
+    return { contract, milestone, status: 'ignored' };
+  }
+  const db = getAdminFirestore();
+  const contractRef = db.collection('contracts').doc(contractId);
+  const operationRef = db.collection('refundOperations').doc(providerRefundReference);
+  return await db.runTransaction(async (txn) => {
+    const contractSnap = await txn.get(contractRef);
+    const operationSnap = await txn.get(operationRef);
+    if (!contractSnap.exists) throw new Error(`Contract ${contractId} not found.`);
+    const currentContract = normalizeContractData(contractSnap.data() as GigLinkContract);
+    const index = currentContract.milestones.findIndex((item) => item.id === milestoneId);
+    if (index < 0) throw new Error(`Milestone ${milestoneId} not found.`);
+    const milestone = currentContract.milestones[index];
+    if (milestone.paymentState === 'refunded') return { contract: currentContract, milestone, status: 'ignored' as const };
+    if (milestone.paymentState !== 'refund_pending' || milestone.providerRefundReference !== providerRefundReference) {
+      return { contract: currentContract, milestone, status: 'ignored' as const };
+    }
+    assertValidPaymentStateTransition('refund_pending', 'held', { contractId, milestoneId });
+    const now = new Date().toISOString();
+    const updatedMilestone: ContractMilestone = {
+      ...milestone,
+      paymentState: 'held',
+      refundOperationId: null,
+      refundFailureReason: reason || 'Provider confirmed refund failure',
+      updatedAt: now,
+    };
+    const milestones = [...currentContract.milestones];
+    milestones[index] = updatedMilestone;
+    const updatedContract = { ...currentContract, milestones, updatedAt: now };
+    txn.set(contractRef, normalizeContractData(updatedContract));
+    txn.set(operationRef, {
+      ...(operationSnap.data() || {}),
+      id: providerRefundReference,
+      contractId,
+      milestoneId,
+      providerRefundReference,
+      status: 'failed',
+      failureReason: reason || 'Provider confirmed refund failure',
+      completedAt: now,
+      updatedAt: now,
+    }, { merge: true });
+    return { contract: updatedContract, milestone: updatedMilestone, status: 'failed' as const };
+  });
+}
+
+
 /**
  * Server-Authoritative Milestone Payment Release Transaction
  */
@@ -855,6 +916,7 @@ export async function serverRecordMilestoneRefund(params: {
     providerRefundReference || `ref_${contractId}_${milestoneId}`
   );
   const ledgerRef = db.collection('financialLedger').doc(refundLedgerId);
+  const operationRef = providerRefundReference ? db.collection('refundOperations').doc(providerRefundReference) : null;
 
   return await db.runTransaction(async (txn) => {
     const contractSnap = await txn.get(contractRef);
@@ -882,11 +944,20 @@ export async function serverRecordMilestoneRefund(params: {
       throw new Error(`Milestone ${milestoneId} not found on contract.`);
     }
     const milestone = currentContract.milestones[mIdx];
+    const existingLedgerSnap = await txn.get(ledgerRef);
+    const operationSnap = operationRef ? await txn.get(operationRef) : null;
 
-    if (milestone.paymentState !== 'held' && milestone.paymentState !== 'refund_pending') {
+    if (milestone.paymentState === 'refunded' && milestone.providerRefundReference === providerRefundReference && existingLedgerSnap.exists) {
+      return { contract: currentContract, milestone, ledgerRecord: existingLedgerSnap.data() as FinancialLedgerRecord };
+    }
+    if (milestone.paymentState !== 'refund_pending') {
       throw new Error(
         `Cannot refund milestone in '${milestone.paymentState}' state. Only held escrow funds can be refunded.`
       );
+    }
+
+    if (!providerRefundReference || milestone.providerRefundReference !== providerRefundReference) {
+      throw new Error('Refund confirmation reference does not match the reserved provider operation.');
     }
 
     assertValidPaymentStateTransition(milestone.paymentState, 'refunded', {
@@ -939,6 +1010,7 @@ export async function serverRecordMilestoneRefund(params: {
 
     txn.set(contractRef, normalizeContractData(updatedContract));
     txn.set(ledgerRef, ledgerRecord);
+    if (operationRef) txn.set(operationRef, { ...(operationSnap?.data() || {}), status: 'processed', providerRefundReference, completedAt: now, updatedAt: now }, { merge: true });
 
     return {
       contract: updatedContract,
