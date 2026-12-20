@@ -68,6 +68,22 @@ export function getStablePayoutReference(
   }
   return `pstk_trf_${sanitizedContract}_${sanitizedMilestone}`;
 }
+/** Stable provider reference for one refund attempt. Paystack guarantees uniqueness. */
+export function getStableRefundReference(
+  contractId: string,
+  milestoneId: string,
+  attempt: number = 1
+): string {
+  const contract = (contractId || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
+  const milestone = (milestoneId || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
+  const suffix = attempt > 1 ? `_att${attempt}` : '';
+  const reference = `pstk_ref_${contract}_${milestone}${suffix}`;
+  if (contract.length === 0 || milestone.length === 0 || reference.length < 8 || reference.length > 64) {
+    throw new Error('Cannot create a valid stable refund reference for this contract milestone.');
+  }
+  return reference;
+}
+
 
 /**
  * Generates a deterministic, immutable ledger ID for milestone release transactions.
