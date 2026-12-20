@@ -10,7 +10,7 @@ interface PersonaOption {
   badge: string;
   icon: React.ReactNode;
   description: string;
-  targetWizard: '/onboarding/talent' | '/onboarding/profile?persona=partner' | '/onboarding/creator' | '/onboarding/enterprise';
+  targetWizard: '/onboarding/talent' | '/onboarding/profile?persona=partner' | '/onboarding/creator' | '/onboarding/organization';
   color: string;
   hoverBorder: string;
 }
@@ -52,7 +52,7 @@ const PERSONA_OPTIONS: PersonaOption[] = [
     badge: 'Company or Institution Profile',
     icon: <Building className="h-7 w-7 text-purple-600 dark:text-purple-400" />,
     description: 'Create and manage a company or institution profile, then establish its verified organization membership and workspace.',
-    targetWizard: '/onboarding/enterprise',
+    targetWizard: '/onboarding/organization',
     color: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300',
     hoverBorder: 'hover:border-purple-500 dark:hover:border-purple-400',
   },
