@@ -713,6 +713,18 @@ export interface ContractMilestone {
   payoutFailureReason?: string | null;
   paidOutAt?: string | null;
 
+  // Refund Reservation & Settlement Metadata
+  refundOperationId?: string | null;
+  refundReservedAt?: string | null;
+  refundAttempts?: number;
+  refundFailureReason?: string | null;
+
+  payoutOperationId?: string | null;
+  payoutReservedAt?: string | null;
+  payoutAttempts?: number;
+  payoutFailureReason?: string | null;
+  paidOutAt?: string | null;
+
   createdAt: string;
   updatedAt: string;
 }
