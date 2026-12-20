@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapPersonaToRole, normalizeCanonicalPersona } from '../types';
+import { mapPersonaToRole, normalizeCanonicalPersona, resolvePrimaryPersona } from '../types';
 
 describe('canonical persona routing', () => {
   it.each([
@@ -20,5 +20,13 @@ describe('canonical persona routing', () => {
     ['admin', 'organization_admin'],
   ] as const)('normalizes %s to %s', (input, expected) => {
     expect(normalizeCanonicalPersona(input)).toBe(expected);
+  });
+
+  it('prefers immutable primary identity over active persona', () => {
+    expect(resolvePrimaryPersona('partner', 'client')).toBe('partner');
+  });
+
+  it('falls back to active persona for legacy profiles', () => {
+    expect(resolvePrimaryPersona(undefined, 'organization_admin')).toBe('organization_admin');
   });
 });
