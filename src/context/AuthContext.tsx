@@ -17,7 +17,7 @@ import {
   applyActionCode,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc, onSnapshot, getDoc } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, getDoc, writeBatch, runTransaction } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -25,6 +25,7 @@ import {
   GigLinkRole,
   mapPersonaToRole,
   mapRoleToPersona,
+  normalizeCanonicalPersona,
   TrustPassport,
   PublicTrustPassport,
   OrganizationProfile,
@@ -80,6 +81,8 @@ export function getAuthErrorMessage(error: any): string {
     }
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is disabled in your Firebase project settings. Please enable Email/Password in the Firebase Console (Authentication > Sign-in method) or sign in with Google.';
+    case 'auth/network-request-failed':
+      return 'GigLink could not reach Firebase Authentication. Your phone may still have internet access; this is a connection between GigLink and its authentication service. Please try again shortly. If it continues, contact support with error code auth/network-request-failed.';
     default:
       return error.message || 'Authentication failed. Please try again.';
   }
@@ -93,7 +96,11 @@ interface AuthContextType {
   activeRole: GigLinkRole;
   allowedRoles: GigLinkRole[];
   activePersona: UserPersona;
+  isTokenAdmin: boolean;
   loading: boolean;
+  profileLoadStatus: 'idle' | 'loading' | 'ready' | 'error';
+  profileLoadError: string | null;
+  retryProfileLoad: () => void;
   firestoreConnected: boolean;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (email: string, pass: string, displayName: string) => Promise<void>;
@@ -206,6 +213,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeRole, setActiveRole] = useState<GigLinkRole>('talent');
   const [activePersona, setActivePersona] = useState<UserPersona>('learner');
   const [loading, setLoading] = useState(true);
+  const [profileLoadStatus, setProfileLoadStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const [profileRetryKey, setProfileRetryKey] = useState(0);
+  const retryProfileLoad = () => setProfileRetryKey((current) => current + 1);
   const [firestoreConnected, setFirestoreConnected] = useState(false);
   const [isTokenAdmin, setIsTokenAdmin] = useState(false);
 
@@ -261,6 +272,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubUser: (() => void) | null = null;
     let unsubPassport: (() => void) | null = null;
+    let profileTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const cleanupListeners = () => {
       if (unsubUser) {
@@ -271,19 +283,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         unsubPassport();
         unsubPassport = null;
       }
+      if (profileTimeout) {
+        clearTimeout(profileTimeout);
+        profileTimeout = null;
+      }
     };
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       cleanupListeners();
 
       setUser(currentUser);
+      // Never carry another account's cached profile or Passport into this auth session.
+      setProfile(null);
+      setPassport(null);
+      // Clear the previous session's privilege state before inspecting this account's token.
+      setIsTokenAdmin(false);
       if (!currentUser) {
         setProfile(null);
         setPassport(null);
+        setProfileLoadStatus('idle');
+        setProfileLoadError(null);
         setIsTokenAdmin(false);
         setLoading(false);
         return;
       }
+
+      setLoading(true);
+      setProfileLoadStatus('loading');
+      setProfileLoadError(null);
 
       // Check for cryptographic admin claim in token
       currentUser
@@ -291,96 +318,124 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .then((tokenResult) => {
           const claims = (tokenResult?.claims as any) || {};
           const hasAdminClaim = Boolean(claims.admin === true || claims.role === 'admin');
-          setIsTokenAdmin(hasAdminClaim);
+          if (auth.currentUser?.uid === currentUser.uid) setIsTokenAdmin(hasAdminClaim);
         })
         .catch((err) => {
           console.warn('[AuthContext] Could not inspect ID token claims:', err);
-          setIsTokenAdmin(false);
+          if (auth.currentUser?.uid === currentUser.uid) setIsTokenAdmin(false);
         });
 
       const userRef = doc(db, 'users', currentUser.uid);
       const passportRef = doc(db, 'trustPassports', currentUser.uid);
 
-      // Listen to User Profile updates
+      // Bound profile hydration so a silent Firestore listener cannot leave route guards spinning forever.
+      profileTimeout = setTimeout(() => {
+        if (auth.currentUser?.uid !== currentUser.uid) return;
+        setProfileLoadStatus('error');
+        setProfileLoadError('We could not load your account profile. Your sign-in is still active. Check your connection and try again.');
+        setLoading(false);
+      }, 15000);
+
+      // Listen to User Profile updates. Ensure both private account documents exist
+      // atomically without ever replacing an existing profile or passport.
       unsubUser = onSnapshot(
         userRef,
-        async (docSnap) => {
+        async () => {
           if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
-          if (docSnap.exists()) {
-            const data = docSnap.data() as UserProfile;
-            setProfile(data);
-            const rawRole = (data.activeRole as string) === 'client' ? 'creator' : data.activeRole;
-            const derivedRole = rawRole || mapPersonaToRole(data.activePersona);
+
+          const now = new Date().toISOString();
+          const newProfile: UserProfile = {
+            uid: currentUser.uid,
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || 'New User',
+            photoURL: currentUser.photoURL || '',
+            activeRole: 'talent',
+            allowedRoles: ['talent', 'creator', 'enterprise'],
+            activePersona: 'learner',
+            availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
+            onboardingCompleted: false,
+            createdAt: now,
+            updatedAt: now,
+          };
+
+          const defaultPassport: TrustPassport = {
+            id: currentUser.uid,
+            userId: currentUser.uid,
+            headline: 'Aspiring Professional on GigLink',
+            bio: 'Building skills, verifying credentials, and creating verifiable proof of capabilities.',
+            location: '',
+            locationVerificationStatus: 'self_declared',
+            identityVerified: false,
+            isPublic: false,
+            skills: [],
+            projects: [],
+            certificates: [],
+            education: [],
+            workHistory: [],
+            reviews: [],
+            metrics: {
+              verificationScore: 0,
+              completedProjectsCount: 0,
+              verifiedSkillsCount: 0,
+              endorsementsCount: 0,
+              activeStreakDays: 1,
+            },
+            updatedAt: now,
+          };
+
+          try {
+            // Transaction reads both documents first, then creates only whichever are missing.
+            // Existing onboarding/profile/passport data is never overwritten by this repair.
+            const effectiveProfile = await runTransaction(db, async (transaction) => {
+              const [userSnapshot, passportSnapshot] = await Promise.all([
+                transaction.get(userRef),
+                transaction.get(passportRef),
+              ]);
+
+              if (!userSnapshot.exists()) transaction.set(userRef, newProfile);
+              if (!passportSnapshot.exists()) transaction.set(passportRef, defaultPassport);
+
+              return userSnapshot.exists()
+                ? (userSnapshot.data() as UserProfile)
+                : newProfile;
+            });
+
+            if (!auth.currentUser || auth.currentUser.uid !== currentUser.uid) return;
+
+            setProfile(effectiveProfile);
+            const rawRole = (effectiveProfile.activeRole as string) === 'client'
+              ? 'creator'
+              : effectiveProfile.activeRole;
+            const derivedRole = rawRole || mapPersonaToRole(effectiveProfile.activePersona);
             setActiveRole(derivedRole);
-            setActivePersona(data.activePersona || mapRoleToPersona(derivedRole));
-          } else {
-            // Initialize default profile for new user - strictly canonical roles only
-            const newProfile: UserProfile = {
-              uid: currentUser.uid,
-              email: currentUser.email || '',
-              displayName: currentUser.displayName || 'New User',
-              photoURL: currentUser.photoURL || '',
-              activeRole: 'talent',
-              allowedRoles: ['talent', 'creator', 'enterprise'],
-              activePersona: 'learner',
-              availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
-              onboardingCompleted: false,
-              createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            };
+            setActivePersona(
+              effectiveProfile.primaryPersona ||
+              effectiveProfile.activePersona ||
+              mapRoleToPersona(derivedRole)
+            );
 
-            const defaultPassport: TrustPassport = {
-              id: currentUser.uid,
-              userId: currentUser.uid,
-              headline: 'Aspiring Professional on GigLink',
-              bio: 'Building skills, verifying credentials, and creating verifiable proof of capabilities.',
-              location: '',
-              locationVerificationStatus: 'self_declared',
-              identityVerified: false,
-              isPublic: false, // Default to private for new users
-              skills: [],
-              projects: [],
-              certificates: [],
-              education: [],
-              workHistory: [],
-              reviews: [],
-              metrics: {
-                verificationScore: 0,
-                completedProjectsCount: 0,
-                verifiedSkillsCount: 0,
-                endorsementsCount: 0,
-                activeStreakDays: 1,
-              },
-              updatedAt: new Date().toISOString(),
-            };
-
-            try {
-              await setDoc(userRef, newProfile);
-              await setDoc(passportRef, defaultPassport);
-            } catch (err) {
-              if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
-                handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid}`);
-              }
+            if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+            setProfileLoadStatus('ready');
+            setProfileLoadError(null);
+            setLoading(false);
+          } catch (err) {
+            if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
+              setProfileLoadStatus('error');
+              setProfileLoadError('Your account profile or private Passport could not be loaded. Your sign-in is still active. Please retry.');
+              if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+              setLoading(false);
+              handleFirestoreError(err, OperationType.WRITE, `users/${currentUser.uid} and trustPassports/${currentUser.uid}`);
             }
           }
-          setLoading(false);
         },
         (error) => {
-          // If auth state has changed or user signed out, gracefully ignore stale listener callbacks
           if (auth.currentUser && auth.currentUser.uid === currentUser.uid) {
             const errMsg = error?.message || String(error);
-            if (
-              errMsg.includes('the client is offline') ||
-              errMsg.includes('backend') ||
-              errMsg.includes('closing') ||
-              errMsg.includes('hidden') ||
-              errMsg.includes('Database is closing') ||
-              error?.code === 'unavailable'
-            ) {
-              console.warn(`[AuthContext] Firestore listener offline/reconnecting for users/${currentUser.uid}:`, errMsg);
-              setLoading(false);
-              return;
-            }
+            console.warn(`[AuthContext] Firestore profile listener failed for users/${currentUser.uid}:`, errMsg);
+            setProfileLoadStatus('error');
+            setProfileLoadError('We could not reach your account profile. Your sign-in is still active. Please retry when your connection is available.');
+            if (profileTimeout) { clearTimeout(profileTimeout); profileTimeout = null; }
+            setLoading(false);
             handleFirestoreError(error, OperationType.GET, `users/${currentUser.uid}`);
           }
         }
@@ -461,7 +516,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, []);
+  }, [profileRetryKey]);
 
   const signInWithGoogle = async () => {
     try {
@@ -563,74 +618,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const sendOtpCode = async (
-    targetEmail?: string,
-    force?: boolean
+    _targetEmail?: string,
+    _force?: boolean
   ): Promise<{ success: boolean; cooldownRemaining: number; devCode?: string }> => {
-    const email = targetEmail || auth.currentUser?.email || profile?.email;
-    const userId = auth.currentUser?.uid || profile?.uid;
-    if (!email) throw new Error('No email address provided.');
-
-    let idToken: string | undefined;
-    if (auth.currentUser) {
-      try {
-        idToken = await auth.currentUser.getIdToken();
-      } catch (e) {
-        console.warn('Could not fetch idToken for OTP dispatch:', e);
-      }
-    }
-
-    try {
-      const data = await postApi(
-        '/api/auth/otp/send',
-        { email, userId, force },
-        idToken ? { Authorization: `Bearer ${idToken}` } : undefined
-      );
-
-      return {
-        success: true,
-        cooldownRemaining: data.cooldownRemaining || 60,
-        devCode: data.devCode,
-      };
-    } catch (error: any) {
-      if (error?.status === 429) {
-        error.code = 'auth/too-many-requests';
-      }
-      throw error;
-    }
+    const currentUser = auth.currentUser;
+    if (!currentUser) throw new Error('Please sign in before requesting email verification.');
+    const idToken = await currentUser.getIdToken(true);
+    const data = await postApi('/api/auth/otp/send', {}, { Authorization: `Bearer ${idToken}` });
+    return { success: Boolean(data.success), cooldownRemaining: 60 };
   };
 
-  const verifyOtpCode = async (otp: string, targetEmail?: string): Promise<boolean> => {
-    const email = targetEmail || auth.currentUser?.email || profile?.email;
-    const userId = auth.currentUser?.uid || profile?.uid;
-    if (!email) throw new Error('No email address provided.');
-
-    let idToken: string | undefined;
-    if (auth.currentUser) {
-      try {
-        idToken = await auth.currentUser.getIdToken();
-      } catch (e) {
-        console.warn('Could not fetch idToken for OTP verification:', e);
-      }
-    }
-
-    const data = await postApi(
-      '/api/auth/otp/verify',
-      { otp, email, userId },
-      idToken ? { Authorization: `Bearer ${idToken}` } : undefined
-    );
-
-    // If server returned oobCode and user is in browser, apply action code locally as backup
-    if (data.oobCode) {
-      try {
-        await applyActionCode(auth, data.oobCode);
-      } catch {
-        // Ignored if already applied server-side
-      }
-    }
-
-    // Reload auth state and update context
-    await reloadUser();
-    return true;
+  // A numeric code is not authoritative evidence of Firebase email ownership.
+  // Keep the legacy method signature for callers, but only return true after
+  // Firebase reports emailVerified on a freshly reloaded user.
+  const verifyOtpCode = async (_otp: string, _targetEmail?: string): Promise<boolean> => {
+    const updatedUser = await reloadUser();
+    return Boolean(updatedUser?.emailVerified);
   };
 
   const resendVerificationEmail = async () => {
@@ -652,54 +655,43 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await firebaseSignOut(auth);
   };
 
+  // Persona selection is permitted only during onboarding. Once completed, the
+  // account's primary identity is fixed; platform privileges remain custom claims.
   const switchRole = async (newRole: GigLinkRole) => {
-    if (!user) return;
-    if (newRole === 'admin' && !isTokenAdmin) {
-      console.warn('Blocked unauthorized attempt to switch to admin without token claim.');
+    if (!user || profile?.onboardingCompleted === true) return;
+    if (newRole === 'admin' || !allowedRoles.includes(newRole)) {
+      console.warn('Blocked role switch outside the account onboarding flow.');
       return;
     }
-    const currentAllowed = allowedRoles;
-    if (!currentAllowed.includes(newRole)) {
-      console.warn(`Role ${newRole} is not in allowedRoles:`, currentAllowed);
-      return;
-    }
-    setActiveRole(newRole);
-    const mappedPersona = mapRoleToPersona(newRole);
-    setActivePersona(mappedPersona);
-    const userRef = doc(db, 'users', user.uid);
-    try {
-      await setDoc(
-        userRef,
-        {
-          activeRole: newRole,
-          activePersona: mappedPersona,
-          updatedAt: new Date().toISOString(),
-        },
-        { merge: true }
-      );
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
-    }
+    await switchPersona(mapRoleToPersona(newRole));
   };
 
   const switchPersona = async (newPersona: UserPersona) => {
-    if (!user) return;
-    const mappedRole = mapPersonaToRole(newPersona);
-    setActivePersona(newPersona);
-    setActiveRole(mappedRole);
+    if (!user || profile?.onboardingCompleted === true) {
+      console.warn('Primary identity cannot be changed after onboarding is completed.');
+      return;
+    }
+    const canonicalPersona = normalizeCanonicalPersona(newPersona);
+    if (canonicalPersona !== 'learner' && canonicalPersona !== 'partner' && canonicalPersona !== 'client' && canonicalPersona !== 'organization_admin') {
+      throw new Error('A valid GigLink identity is required.');
+    }
+    const mappedRole = mapPersonaToRole(canonicalPersona);
     const userRef = doc(db, 'users', user.uid);
     try {
       await setDoc(
         userRef,
         {
-          activePersona: newPersona,
+          activePersona: canonicalPersona,
           activeRole: mappedRole,
           updatedAt: new Date().toISOString(),
         },
         { merge: true }
       );
+      setActivePersona(canonicalPersona);
+      setActiveRole(mappedRole);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+      throw err;
     }
   };
 
@@ -723,6 +715,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     publishHiringFocus?: boolean;
   }) => {
     if (!user) throw new Error('User must be authenticated to complete onboarding.');
+    if (profile?.onboardingCompleted === true) throw new Error('Onboarding has already been completed. Primary identity is locked.');
+    const primaryPersona = normalizeCanonicalPersona(data.persona);
+    if (primaryPersona !== 'learner' && primaryPersona !== 'partner' && primaryPersona !== 'client') throw new Error('Individual onboarding requires a Learner, Partner, or Client identity.');
     const userRef = doc(db, 'users', user.uid);
     const passportRef = doc(db, 'trustPassports', user.uid);
 
@@ -765,7 +760,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await setDoc(
         userRef,
         {
-          activePersona: data.persona,
+          activePersona: primaryPersona,
+          primaryPersona,
+          activeRole: mapPersonaToRole(primaryPersona),
           displayName: data.displayName,
           onboardingCompleted: true,
           updatedAt: now,
@@ -827,6 +824,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     issuedCredentialTypes?: string[];
   }) => {
     if (!user) throw new Error('User must be authenticated to complete onboarding.');
+    if (profile?.onboardingCompleted === true) throw new Error('Onboarding has already been completed. Primary identity is locked.');
+    const primaryPersona = normalizeCanonicalPersona(data.persona);
+    if (primaryPersona !== 'organization_admin') throw new Error('Organization onboarding requires the Organization Admin identity.');
     const orgId = `org_${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
     const orgRef = doc(db, 'organizations', orgId);
@@ -865,18 +865,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      await setDoc(orgRef, orgDoc);
-
-      await setDoc(
+      // Commit the canonical identity and pending organization together. Firestore
+      // rules validate the organization against the post-batch user identity.
+      const batch = writeBatch(db);
+      batch.set(
         userRef,
         {
-          activePersona: data.persona,
+          activePersona: primaryPersona,
+          primaryPersona,
+          activeRole: mapPersonaToRole(primaryPersona),
           organizationId: orgId,
           onboardingCompleted: true,
           updatedAt: now,
         },
         { merge: true }
       );
+      batch.set(orgRef, orgDoc);
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `organizations/${orgId}`);
     }
@@ -1313,7 +1318,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeRole,
         allowedRoles,
         activePersona,
+        isTokenAdmin,
         loading,
+        profileLoadStatus,
+        profileLoadError,
+        retryProfileLoad,
         firestoreConnected,
         signInWithGoogle,
         signUpWithEmail,

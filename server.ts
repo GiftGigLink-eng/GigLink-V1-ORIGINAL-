@@ -9,7 +9,6 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import firebaseConfig from './firebase-applet-config.json';
-import { defaultOtpManager } from './src/server/otpService';
 import {
   verifyStripeWebhookSignature,
 } from './src/server/stripeService';
@@ -57,6 +56,22 @@ import { isPaymentSandboxDisabled, requireActivePaymentMode } from './src/server
 export { handleConfirmFunding, validatePaystackProductionKeyGuard, isPaymentSandboxDisabled };
 
 async function startServer() {
+  const firebaseTarget = process.env.GIGLINK_FIREBASE_TARGET || 'production';
+  if (firebaseTarget !== 'production' && firebaseTarget !== 'staging') {
+    throw new Error('GIGLINK_FIREBASE_TARGET must be either production or staging.');
+  }
+  if (firebaseTarget === 'staging') {
+    if (process.env.GIGLINK_FIREBASE_PROJECT_ID !== 'giglink-staging-44148') {
+      throw new Error('Staging server refused: GIGLINK_FIREBASE_PROJECT_ID must match the approved staging project.');
+    }
+    if (process.env.GCLOUD_PROJECT && process.env.GCLOUD_PROJECT !== 'giglink-staging-44148') {
+      throw new Error('Staging server refused: GCLOUD_PROJECT must match the staging project.');
+    }
+    if (!process.env.GIGLINK_FIREBASE_API_KEY?.trim()) {
+      throw new Error('Staging server refused: GIGLINK_FIREBASE_API_KEY is required.');
+    }
+  }
+
   // Production security guard: fail-closed if Paystack key configuration is invalid in production.
   // Explicit sandbox mode (GIGLINK_ALLOW_SANDBOX_TEST_KEYS=true) allows container startup with a test key
   // ONLY while placing all payment routes and ledger mutations into a fail-closed disabled state.
@@ -70,7 +85,11 @@ async function startServer() {
   }
 
   const app = express();
-  const PORT = 3000;
+  const configuredPort = process.env.PORT?.trim();
+  const PORT = configuredPort ? Number(configuredPort) : 3000;
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error('PORT must be a valid TCP port between 1 and 65535.');
+  }
 
   // Enforce sandbox payment isolation: block all payment routes fail-closed when sandbox mode is disabled
   app.use('/api/payments', requireActivePaymentMode);
@@ -403,130 +422,75 @@ async function startServer() {
     res.json({ status: 'ok', service: 'GigLink V1 Backend with Payments & Escrow' });
   });
 
-  // 1. Send 6-digit OTP endpoint
+  // Firebase-native email verification. A custom numeric OTP must never mark
+  // an account as verified; only Firebase's emailed action link can do that.
   app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
     try {
-      const { email, userId, force } = req.body || {};
-      const targetEmail = (email || '').trim().toLowerCase();
-      const targetUid = (userId || targetEmail || 'anonymous-user').trim();
-
-      if (!targetEmail || !targetEmail.includes('@')) {
-        return res.status(400).json({ error: 'Valid email address is required.' });
-      }
-
       const authHeader = req.headers.authorization;
-      const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
-
-      let oobCode: string | undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
-
-      if (idToken && firebaseApiKey) {
-        try {
-          const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${firebaseApiKey}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken }),
-          });
-          const data: any = await resp.json();
-          if (data?.oobCode) {
-            oobCode = data.oobCode;
-          }
-        } catch (fbErr) {
-          console.warn('[GigLink OTP] Could not fetch oobCode from Firebase Identity Toolkit:', fbErr);
-        }
+      const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!idToken) {
+        recordRuntimeAuthFailure();
+        return res.status(401).json({ error: 'A valid Firebase sign-in is required.' });
       }
 
-      const result = defaultOtpManager.sendOtp({
-        userId: targetUid,
-        email: targetEmail,
-        oobCode,
-        forceBypassCooldown: !!force,
-      });
+      const caller = await verifyPaymentToken(idToken);
+      if (!caller?.uid || !caller.email || !caller.email.includes('@')) {
+        recordRuntimeAuthFailure();
+        return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+      }
 
-      if (!result.success) {
-        return res.status(429).json({
-          error: result.message,
-          cooldownRemaining: result.cooldownRemaining,
+      const firebaseApiKey = firebaseTarget === 'staging'
+        ? process.env.GIGLINK_FIREBASE_API_KEY?.trim()
+        : (firebaseConfig as any)?.apiKey;
+      if (!firebaseApiKey) {
+        return res.status(503).json({ error: 'Email verification is temporarily unavailable.' });
+      }
+
+      const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${firebaseApiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken }),
+      });
+      if (!response.ok) {
+        const failure: any = await response.json().catch(() => ({}));
+        console.warn('[Email Verification] Firebase rejected verification-email request:', failure?.error?.message || response.status);
+        return res.status(response.status === 429 ? 429 : 400).json({
+          error: response.status === 429
+            ? 'Too many verification requests. Please wait before trying again.'
+            : 'Firebase could not send the verification email. Please sign in again and retry.',
         });
       }
 
       return res.json({
         success: true,
-        message: result.message,
-        cooldownRemaining: result.cooldownRemaining,
-        expiresAt: result.expiresAt,
-        devCode: result.devCode,
+        message: 'Firebase verification link sent. Open the link in your email to verify your address.',
       });
     } catch (err: any) {
-      console.error('Error sending OTP:', err);
-      return res.status(500).json({ error: 'Failed to send verification code. Please try again.' });
+      console.error('[Email Verification] Failed to send Firebase verification email:', err);
+      return res.status(500).json({ error: 'Failed to send verification email. Please try again.' });
     }
   });
 
-  // 2. Verify 6-digit OTP endpoint
+  // Legacy numeric OTP verification is deliberately disabled. It is not proof
+  // of Firebase email ownership and must never change emailVerified state.
   app.post('/api/auth/otp/verify', async (req: Request, res: Response) => {
-    try {
-      const { otp, email, userId } = req.body || {};
-      const targetEmail = (email || '').trim().toLowerCase();
-      const targetUid = (userId || targetEmail || 'anonymous-user').trim();
-
-      if (!otp) {
-        return res.status(400).json({ error: '6-digit verification code is required.' });
-      }
-
-      const verifyResult = defaultOtpManager.verifyOtp(targetUid, targetEmail, otp);
-
-      if (!verifyResult.success) {
-        const statusCode = verifyResult.code === 'OTP_LOCKED' ? 403 : verifyResult.code === 'OTP_EXPIRED' ? 410 : 400;
-        return res.status(statusCode).json({
-          error: verifyResult.error,
-          code: verifyResult.code,
-          remainingAttempts: verifyResult.remainingAttempts,
-        });
-      }
-
-      const authHeader = req.headers.authorization;
-      const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
-      let effectiveOobCode = verifyResult.oobCode;
-
-      if (!effectiveOobCode && idToken && firebaseApiKey) {
-        try {
-          const resp = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${firebaseApiKey}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ requestType: 'VERIFY_EMAIL', idToken }),
-          });
-          const data: any = await resp.json();
-          if (data?.oobCode) {
-            effectiveOobCode = data.oobCode;
-          }
-        } catch (fbErr) {
-          console.warn('[GigLink OTP] Could not fetch oobCode during verification:', fbErr);
-        }
-      }
-
-      if (effectiveOobCode && firebaseApiKey) {
-        try {
-          await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:setAccountInfo?key=${firebaseApiKey}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ oobCode: effectiveOobCode }),
-          });
-        } catch (fbErr) {
-          console.warn('[GigLink OTP] Failed to apply oobCode via setAccountInfo:', fbErr);
-        }
-      }
-
-      return res.json({
-        success: true,
-        message: 'Email address verified successfully.',
-        oobCode: effectiveOobCode,
-      });
-    } catch (err: any) {
-      console.error('Error verifying OTP:', err);
-      return res.status(500).json({ error: 'Failed to verify code. Please try again.' });
+    const authHeader = req.headers.authorization;
+    const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!idToken) {
+      recordRuntimeAuthFailure();
+      return res.status(401).json({ error: 'A valid Firebase sign-in is required.' });
     }
+
+    const caller = await verifyPaymentToken(idToken);
+    if (!caller?.uid) {
+      recordRuntimeAuthFailure();
+      return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+    }
+
+    return res.status(410).json({
+      error: 'Numeric OTP verification is no longer supported. Use the Firebase verification link sent to your account email.',
+      code: 'FIREBASE_ACTION_LINK_REQUIRED',
+    });
   });
 
   // =========================================================================

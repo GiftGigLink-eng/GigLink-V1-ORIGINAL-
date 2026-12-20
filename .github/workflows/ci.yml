@@ -1,0 +1,46 @@
+name: GigLink CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [security/otp-secret-hardening]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: giglink-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Typecheck, build, and regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Java for Firestore Emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript validation
+        run: bun run lint
+
+      - name: Production build
+        run: bun run build
+
+      - name: Regression tests (Firestore Emulator)
+        run: bunx firebase-tools emulators:exec --only firestore --project giglink-bf27b "bun run test && bunx tsx src/tests/firestoreEmulatorIdentity.test.ts"

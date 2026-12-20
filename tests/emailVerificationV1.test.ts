@@ -1,5 +1,9 @@
 /**
- * Master Test Suite for Email Verification & Authentication Architecture (V1)
+ * Unit tests for email-verification invariants and the disabled legacy OTP service.
+ *
+ * IMPORTANT: The first four tests below are local simulations/demonstrations only.
+ * They do not call Firebase Auth, the Express endpoint, or a staging project.
+ * A real Firebase action-link integration test remains a separate release gate.
  *
  * Invariants & Architecture Tested:
  * 1. Official Firebase Auth Native Verification Lifecycle:
@@ -18,10 +22,12 @@ import assert from 'node:assert';
 import { calculateTrustScore } from '../src/lib/trustScore';
 import { getUnifiedProfileData } from '../src/lib/profileService';
 import { UserProfile, TrustPassport } from '../src/types';
+import { OtpManager } from '../src/server/otpService';
+import { getTargetProjectId } from '../src/server/firebaseAdmin';
 
 test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Security Invariants', async (t) => {
 
-  await t.test('1. Real Firebase Auth native lifecycle: signup -> emailVerified: false -> applyActionCode -> reload -> signout -> signin', async () => {
+  await t.test('1. Simulation only: Firebase-style verification lifecycle state transition', async () => {
     const targetUid = 'user_firebase_lifecycle_001';
     const targetEmail = 'lifecycle.user@giglink.test';
 
@@ -94,7 +100,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     );
   });
 
-  await t.test('2. Cross-device verification: User clicks link on mobile/tab -> Desktop reloadUser() reflects true', async () => {
+  await t.test('2. Simulation only: cross-device verification state refresh', async () => {
     const targetUid = 'user_cross_device_002';
     const targetEmail = 'multidevice@giglink.test';
 
@@ -129,7 +135,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     );
   });
 
-  await t.test('3. Security Boundary: Attacker cannot use their token to verify another user account', async () => {
+  await t.test('3. Demonstration only: identity mismatch is rejected by the modeled policy', async () => {
     const victimUid = 'victim_uid_001';
     const victimEmail = 'victim@secure.test';
 
@@ -153,7 +159,7 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     assert.strictEqual(legitResult.authorized, true);
   });
 
-  await t.test('4. Invariant: Custom OTP alone does not modify Firebase Auth when Admin SDK is unprivileged', () => {
+  await t.test('4. Demonstration only: a local OTP match does not mutate modeled Firebase state', () => {
     // Audit demonstration: Firebase Auth is only updated by official action link or authorized Admin SDK
     const mockAuthBackend = { emailVerified: false };
     
@@ -329,4 +335,71 @@ test('Email Verification Test Suite: Native Firebase Auth Source of Truth & Secu
     assert.strictEqual(unifiedWithKYC.identityVerified, true);
     assert.ok(unifiedWithKYC.trustScore >= 40);
   });
+
+  await t.test('8. Legacy numeric OTP service is disabled and fails closed', () => {
+    const manager = new OtpManager();
+    const sendResult = manager.sendOtp({
+      userId: 'legacy-user',
+      email: 'legacy@giglink.test',
+      forceBypassCooldown: true,
+    });
+    assert.strictEqual(sendResult.success, false, 'Legacy send must never issue a custom numeric code');
+    assert.strictEqual(sendResult.devCode, undefined, 'Legacy service must never expose a development code');
+    assert.strictEqual(sendResult.cooldownRemaining, 0, 'Disabled service must not imply a working OTP cooldown');
+
+    const verifyResult = manager.verifyOtp('legacy-user', 'legacy@giglink.test', '123456');
+    assert.strictEqual(verifyResult.success, false, 'Numeric OTP must never verify Firebase email ownership');
+    assert.strictEqual(verifyResult.oobCode, undefined, 'Numeric OTP must never produce or return an action code');
+    assert.throws(() => manager.generateSecureOtp(), /disabled/i, 'Legacy OTP generation must be disabled');
+    assert.throws(() => manager.hashOtp('123456'), /disabled/i, 'Legacy OTP hashing must be disabled');
+    assert.strictEqual(manager.getActiveCount(), 0, 'Disabled service must retain no active OTP sessions');
+    manager.clearAll();
+    assert.strictEqual(manager.getActiveCount(), 0, 'Clearing the disabled service must leave no OTP state');
+  });
+
+  await t.test('9. Disabled legacy OTP verifier rejects every submitted value', () => {
+    const manager = new OtpManager();
+    for (const submitted of ['', '000000', '123456', '999999', 'not-a-code']) {
+      const result = manager.verifyOtp('any-user', 'anyone@example.test', submitted);
+      assert.strictEqual(result.success, false, `Submitted value ${JSON.stringify(submitted)} must never verify`);
+      assert.strictEqual(result.code, 'NOT_FOUND');
+    }
+  });
+});
+
+
+test('Firebase project selection: production default and explicit staging isolation', () => {
+  const keys = ['GIGLINK_FIREBASE_TARGET', 'GIGLINK_FIREBASE_PROJECT_ID', 'GCLOUD_PROJECT'] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]])) as Record<string, string | undefined>;
+
+  try {
+    delete process.env.GIGLINK_FIREBASE_TARGET;
+    delete process.env.GIGLINK_FIREBASE_PROJECT_ID;
+    delete process.env.GCLOUD_PROJECT;
+    assert.strictEqual(getTargetProjectId(), 'giglink-bf27b', 'Unconfigured runtime must retain the production project');
+
+    process.env.GIGLINK_FIREBASE_TARGET = 'staging';
+    process.env.GIGLINK_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
+    process.env.GCLOUD_PROJECT = 'giglink-staging-44148';
+    assert.strictEqual(getTargetProjectId(), 'giglink-staging-44148', 'Explicit staging configuration must target staging');
+
+    process.env.GCLOUD_PROJECT = 'giglink-bf27b';
+    assert.throws(
+      () => getTargetProjectId(),
+      /does not match the staging project/i,
+      'Staging must fail closed when the runtime project conflicts'
+    );
+
+    process.env.GIGLINK_FIREBASE_TARGET = 'unexpected';
+    assert.throws(
+      () => getTargetProjectId(),
+      /must be either production or staging/i,
+      'Unknown project targets must fail closed'
+    );
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key]!;
+    }
+  }
 });

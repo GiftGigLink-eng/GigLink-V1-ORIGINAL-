@@ -10,6 +10,11 @@ import { runPhase8OpportunityTests } from './phase8OpportunityMarketplace.test';
 import { runOpportunityAdversarialAudit } from './opportunityAdversarialAudit.test';
 import { runAdversarialSecurityAudit } from './adversarialSecurityAudit.test';
 import { runPersonaArchitectureRegressionTests } from './personaArchitecture.test';
+import { runLegacyAccountClassificationTests } from './legacyAccountClassification.test';
+import { runLegacyOrganizationClassificationTests } from './legacyOrganizationClassification.test';
+import { runLegacyPassportConsistencyTests } from './legacyPassportConsistency.test';
+import { runLegacyIncompleteAccountTests } from './legacyIncompleteAccounts.test';
+import { runLegacyPrivilegeClassificationTests } from './legacyPrivilegeClassification.test';
 import { runPhase9BCredentialIssuanceTests } from './phase9BCredentialIssuance.test';
 import { runPhase9CDIDInfrastructureTests } from './phase9CDIDInfrastructure.test';
 import { runPhase9CSaltedSelectiveDisclosureTests } from './phase9CSaltedSelectiveDisclosure.test';
@@ -388,6 +393,26 @@ async function runAll() {
   grandTotal += personaAudit.total;
   grandPassed += personaAudit.passed;
   grandFailed += personaAudit.failed;
+
+  // -------------------------------------------------------------
+  // LEGACY ACCOUNT CLASSIFICATION & MIGRATION-SAFETY AUDIT
+  // -------------------------------------------------------------
+  const legacySuites = await Promise.all([
+    runLegacyAccountClassificationTests(),
+    runLegacyOrganizationClassificationTests(),
+    runLegacyPassportConsistencyTests(),
+    runLegacyIncompleteAccountTests(),
+    runLegacyPrivilegeClassificationTests(),
+  ]);
+  legacySuites.forEach((suite) => {
+    grandTotal += suite.total;
+    grandPassed += suite.passed;
+    grandFailed += suite.failed;
+    suite.details.forEach((detail) => console.error('  ✗ [LEGACY CLASSIFICATION FAIL] ' + detail));
+  });
+  console.log('Legacy classification audit: ' +
+    legacySuites.reduce((sum, suite) => sum + suite.passed, 0) + '/' +
+    legacySuites.reduce((sum, suite) => sum + suite.total, 0) + ' passed.\\n');
 
   // -------------------------------------------------------------
   // PHASE 9B: INSTITUTIONAL & MULTI-PARTY VERIFIABLE CREDENTIALS

@@ -216,9 +216,13 @@ export class PaymentOrchestrator {
     const stablePayoutRef =
       options?.payoutReference ||
       milestone.providerPayoutReference ||
-      (options?.attempt && options.attempt > 1
-        ? `pstk_trf_${contract.id}_${milestone.id}_att${options.attempt}`
-        : `pstk_trf_${contract.id}_${milestone.id}`);
+      (adapter.provider === 'test'
+        ? options?.attempt && options.attempt > 1
+          ? `test_payout_${contract.id}_${milestone.id}_att${options.attempt}`
+          : `test_payout_${contract.id}_${milestone.id}`
+        : options?.attempt && options.attempt > 1
+          ? `pstk_trf_${contract.id}_${milestone.id}_att${options.attempt}`
+          : `pstk_trf_${contract.id}_${milestone.id}`);
 
     const payoutResult = await adapter.executePayout({
       contractId: contract.id,

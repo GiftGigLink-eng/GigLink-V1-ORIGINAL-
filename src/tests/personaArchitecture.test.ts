@@ -195,60 +195,74 @@ export async function runPersonaArchitectureRegressionTests(): Promise<PersonaTe
   );
 
   // -------------------------------------------------------------
-  // 5. ROLE / PERSONA SWITCHING CROSS-CONTAMINATION DEFENSE
+  // 5. IMMUTABLE PRIMARY IDENTITY REGRESSION DEFENSE
   // -------------------------------------------------------------
-  const userMultiPersonaState: UserProfile = {
-    uid: 'user_poly_101',
-    email: 'poly@example.com',
-    displayName: 'Polymath User',
+  const userPrimaryIdentity: UserProfile = {
+    uid: 'user_primary_101',
+    email: 'primary@example.com',
+    displayName: 'Primary Identity User',
     activePersona: 'learner',
-    availablePersonas: ['learner', 'partner', 'client', 'organization_admin'],
-    allowedRoles: ['talent', 'creator', 'enterprise', 'admin'],
+    primaryPersona: 'learner',
+    availablePersonas: ['learner'],
+    allowedRoles: ['talent'],
     activeRole: 'talent',
     onboardingCompleted: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    // Talent profile data
-    headline: 'Senior Full-Stack Developer',
-    bio: 'Talent bio',
-    location: 'San Francisco, CA',
-    skills: ['React', 'TypeScript'],
-  };
-
-  // Simulate switching active role to 'creator'
-  const switchedToCreator: UserProfile = {
-    ...userMultiPersonaState,
-    activeRole: 'creator',
-    activePersona: 'partner',
-    updatedAt: new Date().toISOString(),
+    headline: 'Developer in training',
+    skills: ['TypeScript', 'React'],
   };
 
   assert(
-    'PERS-09: Switching role to Creator maintains existing talent skills without corrupting or wiping talent data',
-    switchedToCreator.activeRole === 'creator' &&
-      switchedToCreator.skills !== undefined &&
-      switchedToCreator.skills.length === 2
+    'PERS-09: Completed profile stores one canonical primary persona',
+    userPrimaryIdentity.primaryPersona === 'learner' &&
+      userPrimaryIdentity.onboardingCompleted === true
   );
 
-  // Simulate switching active role to 'enterprise' with organization affiliation
-  const switchedToEnterprise: UserProfile = {
-    ...userMultiPersonaState,
-    activeRole: 'enterprise',
-    activePersona: 'client',
-    organizationId: 'org_apex_1',
-    organization: {
-      name: 'Apex Global Corp',
-      type: 'company',
-      description: 'Corporate org',
-    },
-    updatedAt: new Date().toISOString(),
+  assert(
+    'PERS-10: Legacy active persona and role remain aligned with the canonical identity',
+    userPrimaryIdentity.activePersona === userPrimaryIdentity.primaryPersona &&
+      userPrimaryIdentity.activeRole === 'talent'
+  );
+
+  const partnerPrimaryIdentity: UserProfile = {
+    ...userPrimaryIdentity,
+    uid: 'user_partner_102',
+    activePersona: 'partner',
+    primaryPersona: 'partner',
+    activeRole: 'talent',
+    allowedRoles: ['talent'],
+    availablePersonas: ['partner'],
   };
 
   assert(
-    'PERS-10: Switching role to Enterprise attaches organization context without mutating individual talent records',
-    switchedToEnterprise.activeRole === 'enterprise' &&
-      switchedToEnterprise.organizationId === 'org_apex_1' &&
-      switchedToEnterprise.organization?.name === 'Apex Global Corp'
+    'PERS-11: Partner remains a distinct canonical identity despite sharing a legacy route role',
+    partnerPrimaryIdentity.primaryPersona === 'partner' &&
+      partnerPrimaryIdentity.activePersona === 'partner' &&
+      partnerPrimaryIdentity.activeRole === 'talent'
+  );
+
+  const organizationPrimaryIdentity: UserProfile = {
+    ...userPrimaryIdentity,
+    uid: 'user_org_103',
+    activePersona: 'organization_admin',
+    primaryPersona: 'organization_admin',
+    activeRole: 'enterprise',
+    allowedRoles: ['enterprise'],
+    availablePersonas: ['organization_admin'],
+    organizationId: 'org_103',
+  };
+
+  assert(
+    'PERS-12: Organization Admin identity is separate from platform admin privilege',
+    organizationPrimaryIdentity.primaryPersona === 'organization_admin' &&
+      organizationPrimaryIdentity.activeRole === 'enterprise' &&
+      !organizationPrimaryIdentity.allowedRoles?.includes('admin')
+  );
+
+  assert(
+    'PERS-13: Organization Admin organization affiliation remains scoped to its organization',
+    organizationPrimaryIdentity.organizationId === 'org_103'
   );
 
   console.log(`Persona Architecture Suite: ${passed}/${total} assertions passed.\n`);
