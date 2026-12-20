@@ -86,3 +86,12 @@ export function isEscrowHeld(state: MilestoneEscrowState): boolean {
 export function isTerminalSettlement(state: MilestoneEscrowState): boolean {
   return state === 'paid_out' || state === 'refunded';
 }
+
+/**
+ * A provider-confirmed payout can arrive after the API has already marked the
+ * milestone released. Only held/release_pending states still need the separate
+ * RELEASED transition before the final PAID_OUT ledger commit.
+ */
+export function requiresReleaseCommitBeforePayoutSuccess(state: MilestoneEscrowState): boolean {
+  return state === 'held' || state === 'release_pending';
+}
