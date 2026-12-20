@@ -17,7 +17,7 @@ import {
   applyActionCode,
   updateProfile,
 } from 'firebase/auth';
-import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -854,7 +854,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       : [];
 
     try {
-      await setDoc(
+      const sanitizedLoc = sanitizeStructuredLocation(data.structuredLocation);
+      const batch = writeBatch(db);
+
+      batch.set(
         userRef,
         {
           activePersona: data.persona,
@@ -868,9 +871,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         { merge: true }
       );
 
-      const sanitizedLoc = sanitizeStructuredLocation(data.structuredLocation);
-
-      await setDoc(
+      batch.set(
         passportRef,
         {
           id: user.uid,
@@ -898,6 +899,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         { merge: true }
       );
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
     }
@@ -958,9 +960,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      await setDoc(orgRef, orgDoc);
-
-      await setDoc(
+      const batch = writeBatch(db);
+      batch.set(orgRef, orgDoc);
+      batch.set(
         userRef,
         {
           activePersona: data.persona,
@@ -970,6 +972,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         { merge: true }
       );
+      await batch.commit();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `organizations/${orgId}`);
     }
