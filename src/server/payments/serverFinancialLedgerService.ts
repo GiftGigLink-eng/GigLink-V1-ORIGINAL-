@@ -162,8 +162,25 @@ export async function serverRecordMilestoneFunded(params: {
         throw new Error(`Milestone ${milestoneId} not found on contract.`);
       }
       const milestone = currentContract.milestones[mIdx];
-      const safeAmount = Number(amount) || milestone.amount;
-      const expectedCurrency = (currency || milestone.currency || currentContract.scopeLock?.currency || 'USD').toUpperCase();
+      const safeAmount = Number(amount);
+      const expectedCurrency = (currency || milestone.currency || currentContract.scopeLock?.currency || 'USD').trim().toUpperCase();
+      const authoritativeCurrency = (milestone.currency || currentContract.scopeLock?.currency || 'USD').trim().toUpperCase();
+      const authoritativeRequiredAmount = milestone.requiredFundingAmount || milestone.amount;
+
+      if (!Number.isFinite(safeAmount) || safeAmount <= 0) {
+        throw new Error('Verified payment amount must be a finite positive number.');
+      }
+      if (expectedCurrency !== authoritativeCurrency) {
+        throw new Error(`Payment currency mismatch: received ${expectedCurrency}, required ${authoritativeCurrency}.`);
+      }
+      if (
+        typeof authoritativeRequiredAmount !== 'number' ||
+        !Number.isFinite(authoritativeRequiredAmount) ||
+        authoritativeRequiredAmount <= 0 ||
+        safeAmount < authoritativeRequiredAmount
+      ) {
+        throw new Error(`Payment underpayment rejected: received ${safeAmount} ${expectedCurrency}, required ${authoritativeRequiredAmount} ${authoritativeCurrency}.`);
+      }
 
       // Read existing deterministic ledger record for idempotency check
       const ledgerSnap = await txn.get(ledgerRef);
