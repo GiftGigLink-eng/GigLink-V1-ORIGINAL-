@@ -325,8 +325,13 @@ async function startServer() {
               const contract = await getContract(contractId);
               if (contract) {
                 const milestone = contract.milestones.find((m) => m.id === milestoneId);
-                const payoutRef = event.paymentReference || milestone?.providerPayoutReference || event.eventId;
-                if (milestone && (milestone.paymentState === 'held' || milestone.paymentState === 'release_pending')) {
+                const payoutRef = event.paymentReference;
+                if (
+                  milestone &&
+                  payoutRef &&
+                  payoutRef === milestone.providerPayoutReference &&
+                  (milestone.paymentState === 'held' || milestone.paymentState === 'release_pending')
+                ) {
                   await recordMilestonePaymentReleased({
                     contractId,
                     milestoneId,
@@ -335,14 +340,18 @@ async function startServer() {
                     paymentProvider: 'paystack',
                   });
                 }
-                await recordMilestonePayoutSuccess({
-                  contractId,
-                  milestoneId,
-                  payoutReference: payoutRef,
-                  provider: 'paystack',
-                  eventId: event.eventId,
-                });
-                console.log(`[Paystack Webhook] Payout settled: ${milestoneId} on contract ${contractId}`);
+                if (milestone && payoutRef && payoutRef === milestone.providerPayoutReference) {
+                  await recordMilestonePayoutSuccess({
+                    contractId,
+                    milestoneId,
+                    payoutReference: payoutRef,
+                    provider: 'paystack',
+                    eventId: event.eventId,
+                  });
+                  console.log(`[Paystack Webhook] Payout settled: ${milestoneId} on contract ${contractId}`);
+                } else {
+                  console.warn('[Paystack Webhook] Transfer success did not match a reserved payout reference; no ledger state changed.');
+                }
               }
             }
             break;
@@ -353,16 +362,20 @@ async function startServer() {
             if (contractId && milestoneId) {
               const contract = await getContract(contractId);
               const milestone = contract?.milestones.find((m) => m.id === milestoneId);
-              const payoutRef = event.paymentReference || milestone?.providerPayoutReference || event.eventId;
-              await recordMilestonePayoutFailure({
-                contractId,
-                milestoneId,
-                payoutReference: payoutRef,
-                reason: `Transfer status: ${event.eventType}`,
-                provider: 'paystack',
-                eventId: event.eventId,
-              });
-              console.log(`[Paystack Webhook] Payout failed: ${milestoneId} on contract ${contractId}`);
+              const payoutRef = event.paymentReference;
+              if (milestone && payoutRef && payoutRef === milestone.providerPayoutReference) {
+                await recordMilestonePayoutFailure({
+                  contractId,
+                  milestoneId,
+                  payoutReference: payoutRef,
+                  reason: `Transfer status: ${event.eventType}`,
+                  provider: 'paystack',
+                  eventId: event.eventId,
+                });
+                console.log(`[Paystack Webhook] Payout failed: ${milestoneId} on contract ${contractId}`);
+              } else {
+                console.warn('[Paystack Webhook] Transfer failure did not match a reserved payout reference; no ledger state changed.');
+              }
             }
             break;
           }
