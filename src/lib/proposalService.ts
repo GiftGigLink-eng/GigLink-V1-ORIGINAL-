@@ -64,13 +64,10 @@ export function getCanonicalProposalId(opportunityId: string, talentId: string):
  * Persists proposal to in-memory store and attempts Firestore synchronization.
  */
 export async function persistProposal(proposal: OpportunityProposal): Promise<void> {
+  // A proposal is not submitted until its authoritative Firestore write succeeds.
+  const docRef = doc(db, 'proposals', proposal.id);
+  await setDoc(docRef, proposal);
   proposalsStore.set(proposal.id, { ...proposal });
-  try {
-    const docRef = doc(db, 'proposals', proposal.id);
-    await setDoc(docRef, proposal);
-  } catch (err) {
-    console.warn('[ProposalService] Firestore sync notice (in-memory store active):', err);
-  }
 }
 
 /**
