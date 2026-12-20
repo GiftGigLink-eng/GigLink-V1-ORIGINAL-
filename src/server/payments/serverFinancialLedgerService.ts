@@ -550,7 +550,6 @@ export async function serverRecordMilestonePaymentReleased(params: {
   transferId?: string;
   paymentProvider?: PaymentProvider;
   provider?: PaymentProvider;
-  userIsOrgAdmin?: boolean;
 }): Promise<{
   contract: GigLinkContract;
   milestone: ContractMilestone;
@@ -570,7 +569,7 @@ export async function serverRecordMilestonePaymentReleased(params: {
     providerPayoutReference,
     paymentProvider,
     provider = 'paystack',
-    userIsOrgAdmin = false,
+    isPlatformAdmin = false,
   } = params;
 
   const db = getAdminFirestore();
@@ -589,9 +588,18 @@ export async function serverRecordMilestonePaymentReleased(params: {
     if (authorizedByUserId === currentContract.talentId && authorizedByUserId !== currentContract.creatorId) {
       throw new Error('Unauthorized: Talent cannot release their own escrow funds.');
     }
-    const isCreator = authorizedByUserId === currentContract.creatorId || userIsOrgAdmin;
-    if (!isCreator) {
-      throw new Error('Unauthorized: Only Client/Creator can release escrow funds.');
+    const isCreator = authorizedByUserId === currentContract.creatorId;
+    let isVerifiedOrgAdmin = false;
+    if (!isCreator && !isPlatformAdmin && currentContract.organizationId) {
+      const orgRef = db.collection('organizations').doc(currentContract.organizationId);
+      const orgSnap = await txn.get(orgRef);
+      isVerifiedOrgAdmin = isOrganizationAdminMember(
+        authorizedByUserId,
+        orgSnap.exists ? orgSnap.data() : undefined
+      );
+    }
+    if (!isCreator && !isVerifiedOrgAdmin && !isPlatformAdmin) {
+      throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can release escrow funds.');
     }
 
     const mIdx = currentContract.milestones.findIndex((m) => m.id === milestoneId);
@@ -709,7 +717,6 @@ export async function serverRecordMilestoneRefund(params: {
   refundId?: string;
   paymentProvider?: PaymentProvider;
   provider?: PaymentProvider;
-  userIsOrgAdmin?: boolean;
 }): Promise<{
   contract: GigLinkContract;
   milestone: ContractMilestone;
@@ -730,7 +737,7 @@ export async function serverRecordMilestoneRefund(params: {
     providerRefundReference,
     paymentProvider,
     provider = 'paystack',
-    userIsOrgAdmin = false,
+    isPlatformAdmin = false,
   } = params;
 
   const db = getAdminFirestore();
@@ -747,9 +754,18 @@ export async function serverRecordMilestoneRefund(params: {
     }
     const currentContract = normalizeContractData(contractSnap.data() as GigLinkContract);
 
-    const isCreator = authorizedByUserId === currentContract.creatorId || userIsOrgAdmin;
-    if (!isCreator) {
-      throw new Error('Unauthorized: Only Client/Creator can refund escrow funds.');
+    const isCreator = authorizedByUserId === currentContract.creatorId;
+    let isVerifiedOrgAdmin = false;
+    if (!isCreator && !isPlatformAdmin && currentContract.organizationId) {
+      const orgRef = db.collection('organizations').doc(currentContract.organizationId);
+      const orgSnap = await txn.get(orgRef);
+      isVerifiedOrgAdmin = isOrganizationAdminMember(
+        authorizedByUserId,
+        orgSnap.exists ? orgSnap.data() : undefined
+      );
+    }
+    if (!isCreator && !isVerifiedOrgAdmin && !isPlatformAdmin) {
+      throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can refund escrow funds.');
     }
 
     const mIdx = currentContract.milestones.findIndex((m) => m.id === milestoneId);
