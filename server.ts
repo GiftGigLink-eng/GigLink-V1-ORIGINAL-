@@ -27,6 +27,8 @@ import {
   serverReserveMilestonePayout as reserveMilestonePayout,
   serverRecordMilestonePaymentReleased as recordMilestonePaymentReleased,
   serverRecordMilestoneRefund as recordMilestoneRefund,
+  serverReserveMilestoneRefund as reserveMilestoneRefund,
+  serverRecordMilestoneRefundFailure as recordMilestoneRefundFailure,
   serverRecordMilestonePayoutSuccess as recordMilestonePayoutSuccess,
   serverRecordMilestonePayoutFailure as recordMilestonePayoutFailure,
   serverReconcileMilestonePayout as reconcileMilestonePayout,
@@ -366,24 +368,44 @@ async function startServer() {
             break;
           }
 
-          case 'refund.processed': {
-            if (contractId && milestoneId) {
-              const contract = await getContract(contractId);
-              if (contract) {
-                const milestone = contract.milestones.find((m) => m.id === milestoneId);
-                if (milestone && (milestone.paymentState === 'held' || milestone.paymentState === 'refund_pending')) {
+          case 'refund.processed':
+          case 'refund.failed': {
+            let refundContractId = contractId;
+            let refundMilestoneId = milestoneId;
+            const refundReference = event.paymentReference;
+            if ((!refundContractId || !refundMilestoneId) && refundReference) {
+              const operationSnap = await getAdminFirestore().collection('refundOperations').doc(refundReference).get();
+              if (operationSnap.exists) {
+                const operation = operationSnap.data() || {};
+                refundContractId = operation.contractId;
+                refundMilestoneId = operation.milestoneId;
+              }
+            }
+            if (refundContractId && refundMilestoneId && refundReference) {
+              if (event.eventType === 'refund.processed') {
+                const refundContract = await getServerContract(refundContractId);
+                if (refundContract) {
                   await recordMilestoneRefund({
-                    contractId,
-                    milestoneId,
-                    authorizedByUserId: contract.creatorId,
+                    contractId: refundContractId,
+                    milestoneId: refundMilestoneId,
+                    authorizedByUserId: refundContract.creatorId,
                     reason: 'Paystack webhook refund processed',
-                    providerRefundReference: event.paymentReference || event.eventId,
+                    providerRefundReference: refundReference,
+                    refundId: refundReference,
                     paymentProvider: 'paystack',
                     provider: 'paystack',
                   });
-                  console.log(`[Paystack Webhook] Refund processed: ${milestoneId} on contract ${contractId}`);
                 }
+              } else {
+                await recordMilestoneRefundFailure({
+                  contractId: refundContractId,
+                  milestoneId: refundMilestoneId,
+                  providerRefundReference: refundReference,
+                  reason: 'Paystack webhook refund.failed',
+                });
               }
+            } else {
+              console.warn('[Paystack Webhook] Refund event did not match a reserved refund operation; no ledger state changed.');
             }
             break;
           }
@@ -945,67 +967,111 @@ async function startServer() {
 
   // 4. Process Escrow Refund (Client or Admin requested refund of held funds)
   app.post('/api/payments/refund-milestone', requirePaymentAuth, async (req: Request, res: Response) => {
+    let reservation: Awaited<ReturnType<typeof reserveMilestoneRefund>> | null = null;
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
       const { contractId, milestoneId, reason } = req.body || {};
-
-      if (!contractId || !milestoneId) {
-        return res.status(400).json({ error: 'Missing refund parameters (contractId, milestoneId).' });
-      }
+      if (!contractId || !milestoneId) return res.status(400).json({ error: 'Missing refund parameters (contractId, milestoneId).' });
 
       const contract = await getServerContract(contractId);
-      if (!contract) {
-        return res.status(404).json({ error: `Contract ${contractId} not found.` });
-      }
-
+      if (!contract) return res.status(404).json({ error: `Contract ${contractId} not found.` });
       const isVerifiedOrgAdmin = contract.organizationId
         ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
         : false;
       const isClient = callerUid === contract.creatorId || authUser.isCeo || isVerifiedOrgAdmin;
-      if (!isClient) {
-        return res.status(403).json({ error: 'Unauthorized: Only the client or platform admin can authorize a refund.' });
-      }
+      if (!isClient) return res.status(403).json({ error: 'Unauthorized: Only the client or platform admin can authorize a refund.' });
 
-      const milestone = contract.milestones.find((m) => m.id === milestoneId);
-      if (!milestone) {
-        return res.status(404).json({ error: `Milestone ${milestoneId} not found.` });
-      }
+      const milestone = contract.milestones.find((item) => item.id === milestoneId);
+      if (!milestone) return res.status(404).json({ error: `Milestone ${milestoneId} not found.` });
 
-      if (milestone.paymentState !== 'held') {
-        return res.status(400).json({
-          error: `Cannot refund milestone in '${milestone.paymentState}' state. Only held escrow funds can be refunded.`,
-        });
-      }
-
-      // Execute refund through Payment Orchestrator
-      const refundResult = await defaultPaymentOrchestrator.executeMilestoneRefund(contract, milestone, reason);
-
-      const recordedRefund = await recordMilestoneRefund({
+      reservation = await reserveMilestoneRefund({
         contractId: contract.id,
         milestoneId: milestone.id,
         authorizedByUserId: callerUid,
-        reason,
-        providerRefundReference: refundResult.refundId,
-        refundId: refundResult.refundId, // Deprecated compatibility alias
-        paymentProvider: refundResult.provider,
-        provider: refundResult.provider as any,
         isPlatformAdmin: authUser.isCeo,
       });
+      if (reservation.status === 'already_finalized') {
+        return res.json({
+          success: true,
+          status: 'succeeded',
+          message: 'This milestone refund has already been confirmed.',
+          milestone: reservation.milestone,
+          contract: reservation.contract,
+          providerRefundReference: reservation.refundReference,
+        });
+      }
 
-      return res.json({
+      const refundResult = await defaultPaymentOrchestrator.executeMilestoneRefund(
+        reservation.contract,
+        reservation.milestone,
+        reason,
+        { preferredProvider: 'paystack', refundReference: reservation.refundReference }
+      );
+
+      if (refundResult.status === 'succeeded') {
+        const recorded = await recordMilestoneRefund({
+          contractId: contract.id,
+          milestoneId: milestone.id,
+          authorizedByUserId: callerUid,
+          reason,
+          providerRefundReference: reservation.refundReference,
+          refundId: reservation.refundReference,
+          paymentProvider: refundResult.provider,
+          provider: refundResult.provider as any,
+          isPlatformAdmin: authUser.isCeo,
+        });
+        return res.json({
+          success: true,
+          status: 'succeeded',
+          message: 'Milestone refund confirmed by the payment provider.',
+          milestone: recorded.milestone,
+          contract: recorded.contract,
+          ledgerRecord: recorded.ledgerRecord,
+          providerRefundReference: reservation.refundReference,
+          provider: refundResult.provider,
+        });
+      }
+
+      if (refundResult.status === 'failed') {
+        const failed = await recordMilestoneRefundFailure({
+          contractId: contract.id,
+          milestoneId: milestone.id,
+          providerRefundReference: reservation.refundReference,
+          reason: 'Paystack confirmed that the refund failed.',
+        });
+        return res.status(422).json({
+          success: false,
+          status: 'failed',
+          error: 'The payment provider confirmed that the refund failed. Funds remain held.',
+          milestone: failed.milestone,
+          contract: failed.contract,
+          providerRefundReference: reservation.refundReference,
+        });
+      }
+
+      return res.status(202).json({
         success: true,
-        message: 'Milestone refund processed successfully.',
-        milestone: recordedRefund.milestone,
-        contract: recordedRefund.contract,
-        ledgerRecord: recordedRefund.ledgerRecord,
-        refundId: refundResult.refundId,
-        providerRefundReference: refundResult.refundId,
+        status: 'pending',
+        message: 'Refund request submitted. Waiting for payment-provider confirmation.',
+        milestone: reservation.milestone,
+        contract: reservation.contract,
+        providerRefundReference: reservation.refundReference,
         provider: refundResult.provider,
       });
     } catch (err: any) {
-      console.error('[Payment Orchestrator] Error refunding milestone funds:', err);
-      return res.status(400).json({ error: err.message || 'Failed to process refund.' });
+      console.error('[Payment Orchestrator] Refund remains pending pending provider reconciliation:', err);
+      if (reservation) {
+        return res.status(202).json({
+          success: true,
+          status: 'pending',
+          message: 'Refund status is being reconciled. Do not submit a new refund operation.',
+          milestone: reservation.milestone,
+          contract: reservation.contract,
+          providerRefundReference: reservation.refundReference,
+        });
+      }
+      return res.status(400).json({ error: err.message || 'Failed to reserve refund.' });
     }
   });
 
