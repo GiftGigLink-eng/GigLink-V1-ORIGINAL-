@@ -19,6 +19,8 @@ import { getContract } from '../../lib/contractService';
 import {
   serverRecordMilestoneFunded as recordMilestoneFunded,
   serverGetContractLedgerRecords as getContractLedgerRecords,
+  serverGetContract as getServerContract,
+  serverIsOrganizationAdmin,
 } from './serverFinancialLedgerService';
 import { isPaymentSandboxDisabled } from './paymentSandboxGuard';
 
@@ -49,7 +51,8 @@ export async function handleConfirmFunding(req: Request, res: Response): Promise
       });
     }
 
-    const contract = await getContract(contractId);
+    // Funding decisions use the server's authoritative contract record, not client cache state.
+    const contract = await getServerContract(contractId);
     if (!contract) {
       return res.status(404).json({ error: `Contract ${contractId} not found.` });
     }
@@ -67,9 +70,11 @@ export async function handleConfirmFunding(req: Request, res: Response): Promise
     }
 
     // Never trust an organization-admin flag supplied in the request body.
-    // Until server-side organization membership is verified here, only the contract
-    // creator and the cryptographically identified platform CEO may confirm funding.
-    const isClient = callerUid === contract.creatorId || authUser?.isCeo;
+    // Resolve organization authority from the authoritative organization document.
+    const isVerifiedOrgAdmin = contract.organizationId && callerUid
+      ? await serverIsOrganizationAdmin(callerUid, contract.organizationId)
+      : false;
+    const isClient = callerUid === contract.creatorId || authUser?.isCeo || isVerifiedOrgAdmin;
     if (!isClient) {
       return res.status(403).json({
         error: 'Unauthorized: Only the contract Client/Creator or Org Admin can confirm milestone escrow.',
@@ -128,7 +133,7 @@ export async function handleConfirmFunding(req: Request, res: Response): Promise
     // VERIF-02: Server-Authoritative Amount & Currency Verification
     // -------------------------------------------------------------
     const expectedCurrency = (milestone.currency || contract.scopeLock?.currency || 'USD').trim().toUpperCase();
-    const authoritativeRequiredAmount = milestone.requiredFundingAmount || milestone.amount;
+    const authoritativeRequiredAmount = milestone.requiredFundingAmount ?? milestone.amount;
 
     if (
       typeof authoritativeRequiredAmount !== 'number' ||
