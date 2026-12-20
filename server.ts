@@ -900,7 +900,7 @@ async function startServer() {
     try {
       const authUser = (req as any).authenticatedUser as VerifiedPaymentUser;
       const callerUid = authUser.uid;
-      const { contractId, milestoneId, provider } = req.body || {};
+      const { contractId, milestoneId } = req.body || {};
 
       if (!contractId || !milestoneId) {
         return res.status(400).json({ error: 'Missing required contractId or milestoneId.' });
@@ -923,10 +923,11 @@ async function startServer() {
         return res.status(403).json({ error: 'Unauthorized to reconcile payout for this contract.' });
       }
 
+      // Provider selection comes from the server-stored milestone payment record,
+      // never from a client-supplied provider override.
       const result = await reconcileMilestonePayout({
         contractId,
         milestoneId,
-        provider,
       });
 
       return res.json({
