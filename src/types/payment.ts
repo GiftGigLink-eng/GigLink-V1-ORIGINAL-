@@ -135,6 +135,7 @@ export interface PayoutResult {
 
 export interface RefundParams {
   transactionReference: string;
+  reference?: string;
   amount?: number;
   reason?: string;
 }
