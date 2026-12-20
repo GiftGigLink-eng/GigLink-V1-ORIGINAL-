@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingOverlay } from '../common/LoadingOverlay';
+import { ProfileRecoveryScreen } from '../common/ProfileRecoveryScreen';
 import { GigLinkRole } from '../../types';
 import {
   getPostSignInRedirect,
@@ -18,10 +19,28 @@ interface RoleGuardedRouteProps extends RouteProps {
 }
 
 export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
-  const { user, profile, loading, activeRole } = useAuth();
+  const {
+    user,
+    profile,
+    loading,
+    activeRole,
+    profileHydrationStatus,
+    profileHydrationError,
+    retryProfileHydration,
+    signOut,
+  } = useAuth();
   const location = useLocation();
 
   if (loading || (user && !profile)) {
+    if (user && profileHydrationStatus === 'recovering') {
+      return (
+        <ProfileRecoveryScreen
+          message={profileHydrationError}
+          onRetry={retryProfileHydration}
+          onSignOut={() => void signOut()}
+        />
+      );
+    }
     return <LoadingOverlay message="Checking authentication status..." />;
   }
 
@@ -35,10 +54,27 @@ export const GuestRoute: React.FC<RouteProps> = ({ children }) => {
 };
 
 export const AuthenticatedRoute: React.FC<RouteProps> = ({ children }) => {
-  const { user, profile, loading } = useAuth();
+  const {
+    user,
+    profile,
+    loading,
+    profileHydrationStatus,
+    profileHydrationError,
+    retryProfileHydration,
+    signOut,
+  } = useAuth();
   const location = useLocation();
 
   if (loading || (user && !profile)) {
+    if (user && profileHydrationStatus === 'recovering') {
+      return (
+        <ProfileRecoveryScreen
+          message={profileHydrationError}
+          onRetry={retryProfileHydration}
+          onSignOut={() => void signOut()}
+        />
+      );
+    }
     return <LoadingOverlay message="Verifying session..." />;
   }
 
@@ -54,10 +90,29 @@ export const AuthenticatedRoute: React.FC<RouteProps> = ({ children }) => {
 };
 
 export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, allowedRoles }) => {
-  const { user, profile, loading, activeRole, allowedRoles: userAllowedRoles } = useAuth();
+  const {
+    user,
+    profile,
+    loading,
+    activeRole,
+    allowedRoles: userAllowedRoles,
+    profileHydrationStatus,
+    profileHydrationError,
+    retryProfileHydration,
+    signOut,
+  } = useAuth();
   const location = useLocation();
 
   if (loading || (user && !profile)) {
+    if (user && profileHydrationStatus === 'recovering') {
+      return (
+        <ProfileRecoveryScreen
+          message={profileHydrationError}
+          onRetry={retryProfileHydration}
+          onSignOut={() => void signOut()}
+        />
+      );
+    }
     return <LoadingOverlay message="Verifying role permissions..." />;
   }
 

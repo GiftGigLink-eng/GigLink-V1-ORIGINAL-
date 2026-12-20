@@ -11,56 +11,47 @@ import {
   getAuth,
   Auth,
 } from 'firebase/auth';
-import { getFirestore, initializeFirestore, Firestore, setLogLevel } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-
-// Suppress transient non-fatal SDK connection warnings (e.g. 10s backend unreachable advisory)
-try {
-  setLogLevel('silent');
-} catch {
-  // Ignore in environments where setLogLevel is restricted
-}
-
-// Intercept harmless Firestore offline connection advisories from polluting console.error
-if (typeof window !== 'undefined') {
-  const originalConsoleError = console.error;
-  console.error = (...args: any[]) => {
-    const msg = args.map((a) => (typeof a === 'string' ? a : (a?.message || ''))).join(' ');
-    if (
-      msg.includes('Could not reach Cloud Firestore backend') ||
-      msg.includes("Backend didn't respond within 10 seconds") ||
-      msg.includes('operate in offline mode')
-    ) {
-      // Benign client offline state; demote to info/debug
-      return;
-    }
-    originalConsoleError.apply(console, args);
-  };
-}
+import { resolveFirebaseWebConfig } from '../lib/firebaseConfig';
 
 let app: FirebaseApp;
 let authInstance: Auth;
 let dbInstance: Firestore;
 
-const config = firebaseConfig;
+const config = resolveFirebaseWebConfig(
+  typeof import.meta !== 'undefined' ? ((import.meta as any).env || {}) : {},
+  firebaseConfig
+);
 
-if (!getApps().length) {
+const appAlreadyInitialized = getApps().length > 0;
+if (!appAlreadyInitialized) {
   app = initializeApp(config);
-  try {
-    authInstance = initializeAuth(app, {
-      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
-    });
-  } catch {
-    authInstance = getAuth(app);
-  }
 } else {
   app = getApp();
+}
+
+if (app.options.projectId !== config.projectId) {
+  throw new Error(
+    `Firebase app is initialized for '${app.options.projectId || '(unknown)'}', but '${config.projectId}' was selected by VITE_GIGLINK_FIREBASE_TARGET. Refusing to use a mismatched Firebase project.`
+  );
+}
+
+if (appAlreadyInitialized) {
   try {
     authInstance = getAuth(app);
   } catch {
     authInstance = initializeAuth(app, {
       persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
     });
+  }
+} else {
+  try {
+    authInstance = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    });
+  } catch {
+    authInstance = getAuth(app);
   }
 }
 

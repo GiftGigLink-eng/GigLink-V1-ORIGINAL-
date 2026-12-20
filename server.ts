@@ -9,6 +9,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { GoogleGenAI } from '@google/genai';
 import firebaseConfig from './firebase-applet-config.json';
+import { resolveFirebaseApiKey } from './src/lib/firebaseConfig';
 import { defaultOtpManager } from './src/server/otpService';
 import {
   verifyStripeWebhookSignature,
@@ -418,7 +419,10 @@ async function startServer() {
       const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
 
       let oobCode: string | undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
+      const firebaseApiKey = resolveFirebaseApiKey(
+        process.env,
+        (firebaseConfig as any)?.apiKey || ''
+      );
 
       if (idToken && firebaseApiKey) {
         try {
@@ -487,7 +491,10 @@ async function startServer() {
 
       const authHeader = req.headers.authorization;
       const idToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : undefined;
-      const firebaseApiKey = (firebaseConfig as any)?.apiKey;
+      const firebaseApiKey = resolveFirebaseApiKey(
+        process.env,
+        (firebaseConfig as any)?.apiKey || ''
+      );
       let effectiveOobCode = verifyResult.oobCode;
 
       if (!effectiveOobCode && idToken && firebaseApiKey) {
