@@ -1,11 +1,6 @@
 name: GigLink staging read-only account inventory
 
 on:
-  push:
-    branches:
-      - security/otp-secret-hardening
-    paths:
-      - .audit-trigger/staging-readonly-account-inventory
   workflow_dispatch:
     inputs:
       confirm_read_only:
@@ -24,7 +19,7 @@ concurrency:
 
 jobs:
   staging-inventory:
-    if: ${{ github.ref == 'refs/heads/security/otp-secret-hardening' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true) || (github.event_name == 'push' && github.event.head_commit.message == 'Trigger one-time staging read-only account inventory')) }}
+    if: ${{ github.ref == 'refs/heads/security/otp-secret-hardening' && github.event_name == 'workflow_dispatch' && inputs.confirm_read_only == true }}
     name: Read-only staging account inventory
     runs-on: ubuntu-latest
     environment: staging-audit
