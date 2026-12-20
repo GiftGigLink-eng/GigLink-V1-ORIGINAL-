@@ -30,6 +30,7 @@ import {
   getDeterministicPayoutLedgerId,
   getDeterministicRefundLedgerId,
   getStablePayoutReference,
+  getStableRefundReference,
   isTestIsolationActive,
   getSimulatedFundingTxFailureForTesting,
   recordMilestoneFunded,
@@ -702,6 +703,112 @@ export async function serverRecordMilestonePaymentReleased(params: {
       ledgerRecord,
       isReplay: false,
     };
+  });
+}
+
+/**
+ * Atomically reserves a single provider refund attempt before any external API call.
+ * Repeated callers receive the same provider reference, allowing Paystack's unique
+ * reference guarantee to make retries safe after timeouts or concurrent requests.
+ */
+export async function serverReserveMilestoneRefund(params: {
+  contractId: string;
+  milestoneId: string;
+  authorizedByUserId: string;
+  isPlatformAdmin?: boolean;
+}): Promise<{
+  status: 'reserved' | 'already_reserved' | 'already_finalized';
+  refundReference: string;
+  contract: GigLinkContract;
+  milestone: ContractMilestone;
+}> {
+  assertPaymentsActive('serverReserveMilestoneRefund');
+  const { contractId, milestoneId, authorizedByUserId, isPlatformAdmin = false } = params;
+
+  if (isTestIsolationActive()) {
+    const contract = await getContract(contractId);
+    if (!contract) throw new Error(`Contract ${contractId} not found.`);
+    const milestone = contract.milestones.find((item) => item.id === milestoneId);
+    if (!milestone) throw new Error(`Milestone ${milestoneId} not found.`);
+    const reference = milestone.providerRefundReference || getStableRefundReference(contractId, milestoneId, milestone.refundAttempts || 1);
+    return {
+      status: milestone.paymentState === 'refunded' ? 'already_finalized' : milestone.paymentState === 'refund_pending' ? 'already_reserved' : 'reserved',
+      refundReference: reference,
+      contract,
+      milestone,
+    };
+  }
+
+  const db = getAdminFirestore();
+  const contractRef = db.collection('contracts').doc(contractId);
+  return await db.runTransaction(async (txn) => {
+    const contractSnap = await txn.get(contractRef);
+    if (!contractSnap.exists) throw new Error(`Contract ${contractId} not found.`);
+    const currentContract = normalizeContractData(contractSnap.data() as GigLinkContract);
+
+    const isCreator = authorizedByUserId === currentContract.creatorId;
+    let isVerifiedOrgAdmin = false;
+    if (!isCreator && !isPlatformAdmin && currentContract.organizationId) {
+      const orgRef = db.collection('organizations').doc(currentContract.organizationId);
+      const orgSnap = await txn.get(orgRef);
+      isVerifiedOrgAdmin = isOrganizationAdminMember(authorizedByUserId, orgSnap.exists ? orgSnap.data() : undefined);
+    }
+    if (!isCreator && !isVerifiedOrgAdmin && !isPlatformAdmin) {
+      throw new Error('Unauthorized: Only the contract Client/Creator or a verified organization admin can refund escrow funds.');
+    }
+
+    const index = currentContract.milestones.findIndex((item) => item.id === milestoneId);
+    if (index < 0) throw new Error(`Milestone ${milestoneId} not found on contract.`);
+    const milestone = currentContract.milestones[index];
+
+    if (milestone.paymentState === 'refunded') {
+      return {
+        status: 'already_finalized' as const,
+        refundReference: milestone.providerRefundReference || getStableRefundReference(contractId, milestoneId, milestone.refundAttempts || 1),
+        contract: currentContract,
+        milestone,
+      };
+    }
+    if (milestone.paymentState === 'refund_pending') {
+      const reference = milestone.providerRefundReference || milestone.refundOperationId;
+      if (!reference) throw new Error('Refund is pending but has no durable provider reference; manual reconciliation is required.');
+      return { status: 'already_reserved' as const, refundReference: reference, contract: currentContract, milestone };
+    }
+    if (milestone.paymentState !== 'held') {
+      throw new Error(`Cannot refund milestone in '${milestone.paymentState}' state. Only held funds can be refunded.`);
+    }
+
+    assertValidPaymentStateTransition('held', 'refund_pending', { contractId, milestoneId });
+    const now = new Date().toISOString();
+    const attempt = (milestone.refundAttempts || 0) + 1;
+    const reference = getStableRefundReference(contractId, milestoneId, attempt);
+    const updatedMilestone: ContractMilestone = {
+      ...milestone,
+      paymentState: 'refund_pending',
+      providerRefundReference: reference,
+      refundOperationId: reference,
+      refundReservedAt: now,
+      refundAttempts: attempt,
+      refundFailureReason: null,
+      updatedAt: now,
+    };
+    const updatedMilestones = [...currentContract.milestones];
+    updatedMilestones[index] = updatedMilestone;
+    const updatedContract = { ...currentContract, milestones: updatedMilestones, updatedAt: now };
+
+    txn.set(contractRef, normalizeContractData(updatedContract));
+    txn.set(db.collection('refundOperations').doc(reference), {
+      id: reference,
+      contractId,
+      milestoneId,
+      provider: 'paystack',
+      status: 'pending',
+      attempt,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return { status: 'reserved' as const, refundReference: reference, contract: updatedContract, milestone: updatedMilestone };
   });
 }
 
