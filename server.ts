@@ -862,7 +862,7 @@ async function startServer() {
         transferId: payoutResult.payoutId || reservation.payoutReference,
         paymentProvider: payoutResult.provider,
         provider: payoutResult.provider as any,
-        userIsOrgAdmin: isClient && callerUid !== contract.creatorId,
+        isPlatformAdmin: authUser.isCeo,
       });
 
       // Synchronously record payout success ledger record if provider confirmed settlement
@@ -985,7 +985,7 @@ async function startServer() {
         refundId: refundResult.refundId, // Deprecated compatibility alias
         paymentProvider: refundResult.provider,
         provider: refundResult.provider as any,
-        userIsOrgAdmin: isVerifiedOrgAdmin || authUser.isCeo,
+        isPlatformAdmin: authUser.isCeo,
       });
 
       return res.json({
