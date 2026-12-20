@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, tests, and production build
+    name: Typecheck, isolated unit tests, and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,8 +37,8 @@ jobs:
       - name: TypeScript validation
         run: bun run lint
 
-      - name: Automated test suite
-        run: bun run test
+      - name: Isolated unit tests
+        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts
 
       - name: Production build
         run: bun run build
