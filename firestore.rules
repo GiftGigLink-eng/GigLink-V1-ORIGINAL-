@@ -152,10 +152,41 @@ service cloud.firestore {
              data.updatedAt is string;
     }
 
+    function hasPersona(persona) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isSignedIn() &&
+             exists(userPath) &&
+             (
+               ('primaryPersona' in get(userPath).data &&
+                get(userPath).data.primaryPersona == persona) ||
+               (!('primaryPersona' in get(userPath).data) &&
+                (!('onboardingCompleted' in get(userPath).data) ||
+                 get(userPath).data.onboardingCompleted == true) &&
+                get(userPath).data.activePersona == persona)
+             );
+    }
+
+    function hasSelectedPersona(persona) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isSignedIn() &&
+             existsAfter(userPath) &&
+             (
+               (('primaryPersona' in getAfter(userPath).data) &&
+                getAfter(userPath).data.primaryPersona == persona) ||
+               (('activePersona' in getAfter(userPath).data) &&
+                getAfter(userPath).data.activePersona == persona)
+             );
+    }
+
     function isOrgAdmin(orgId) {
       return orgId != null &&
              orgId != '' &&
              request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)).data.adminUserIds;
+    }
+
+    function isVerifiedOrgAdmin(orgId) {
+      return isOrgAdmin(orgId) &&
+             get(/databases/$(database)/documents/organizations/$(orgId)).data.verifiedStatus == true;
     }
 
     function isOpportunityManager(data) {
@@ -446,9 +477,16 @@ service cloud.firestore {
     match /organizations/{orgId} {
       allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
+                       incoming().verifiedStatus == false &&
+                       hasSelectedPersona('organization_admin') &&
                        (request.auth.uid in incoming().adminUserIds || isAdmin());
       allow update: if isSignedIn() && isValidId(orgId) && isValidOrganization(incoming()) &&
-                       (request.auth.uid in existing().adminUserIds || isAdmin());
+                       (isAdmin() ||
+                        (request.auth.uid in existing().adminUserIds &&
+                         incoming().adminUserIds == existing().adminUserIds &&
+                         incoming().memberUserIds == existing().memberUserIds &&
+                         incoming().verifiedStatus == existing().verifiedStatus &&
+                         incoming().createdAt == existing().createdAt));
       allow delete: if isSignedIn() && isValidId(orgId) &&
                        (request.auth.uid in existing().adminUserIds || isAdmin());
     }
@@ -467,7 +505,12 @@ service cloud.firestore {
       // Create: Must be signed in, valid ID, creatorId == auth.uid, and if organizationId is present, must be org admin
       allow create: if isSignedIn() && isValidId(oppId) &&
                        incoming().creatorId == request.auth.uid &&
-                       (!('organizationId' in incoming()) || incoming().organizationId == null || isOrgAdmin(incoming().organizationId) || isAdmin()) &&
+                       (
+                         ((!('organizationId' in incoming()) || incoming().organizationId == null) &&
+                          hasPersona('client')) ||
+                         (('organizationId' in incoming()) && incoming().organizationId != null &&
+                          hasPersona('organization_admin') && isVerifiedOrgAdmin(incoming().organizationId))
+                       ) &&
                        isValidOpportunity(incoming());
 
       // Update: Manager can update details and lifecycle status; creatorId and createdAt remain immutable
@@ -509,7 +552,8 @@ service cloud.firestore {
       );
 
       // Create: Enforce deterministic ID, applicant is auth.uid, status is 'submitted', no creator review fields, and target opportunity is currently 'open'
-      allow create: if isSignedIn() && 
+      allow create: if isSignedIn() &&
+                       (hasPersona('learner') || hasPersona('partner')) &&
                        appId == incoming().opportunityId + '_' + request.auth.uid &&
                        incoming().applicantId == request.auth.uid &&
                        incoming().status == 'submitted' &&
@@ -582,6 +626,7 @@ service cloud.firestore {
 
       // Create: Enforce deterministic ID, talent is auth.uid, creator cannot propose to own opp, status is 'submitted'
       allow create: if isSignedIn() &&
+                       (hasPersona('learner') || hasPersona('partner')) &&
                        proposalId == 'prop_' + incoming().opportunityId + '_' + request.auth.uid &&
                        incoming().talentId == request.auth.uid &&
                        incoming().creatorId != request.auth.uid &&
