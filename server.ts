@@ -501,23 +501,28 @@ async function startServer() {
 
   // Legacy numeric OTP verification is deliberately disabled.
   app.post('/api/auth/otp/verify', async (req: Request, res: Response) => {
-    const authHeader = req.headers.authorization;
-    const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-    if (!idToken) {
-      recordRuntimeAuthFailure();
-      return res.status(401).json({ error: 'A valid Firebase sign-in is required.' });
-    }
+    try {
+      const authHeader = req.headers.authorization;
+      const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (!idToken) {
+        recordRuntimeAuthFailure();
+        return res.status(401).json({ error: 'A valid Firebase sign-in is required.' });
+      }
 
-    const caller = await verifyPaymentToken(idToken);
-    if (!caller?.uid) {
+      const caller = await verifyPaymentToken(idToken);
+      if (!caller?.uid) {
+        recordRuntimeAuthFailure();
+        return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+      }
+
+      return res.status(410).json({
+        error: 'Numeric OTP verification is no longer supported. Use the Firebase verification link sent to your account email.',
+        code: 'FIREBASE_ACTION_LINK_REQUIRED',
+      });
+    } catch {
       recordRuntimeAuthFailure();
       return res.status(401).json({ error: 'Invalid or expired authentication token.' });
     }
-
-    return res.status(410).json({
-      error: 'Numeric OTP verification is no longer supported. Use the Firebase verification link sent to your account email.',
-      code: 'FIREBASE_ACTION_LINK_REQUIRED',
-    });
   });
 
   // PRIVILEGED CEO / OWNER AUTHORIZATION LAYER (SERVER-AUTHORITATIVE)
