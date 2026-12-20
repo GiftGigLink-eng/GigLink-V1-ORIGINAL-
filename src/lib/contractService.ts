@@ -622,7 +622,7 @@ export async function acceptContract(
   contractId: string,
   currentUserId: string,
   signedName: string,
-  userIsOrgAdmin = false
+  _userIsOrgAdmin = false
 ): Promise<GigLinkContract> {
   const contract = await getContract(contractId);
   if (!contract) {
@@ -690,7 +690,7 @@ export async function acceptContract(
 export async function activateContract(
   contractId: string,
   currentUserId: string,
-  userIsOrgAdmin = false
+  _userIsOrgAdmin = false
 ): Promise<GigLinkContract> {
   const contract = await getContract(contractId);
   if (!contract) {
