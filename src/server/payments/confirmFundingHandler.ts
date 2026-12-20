@@ -40,7 +40,6 @@ export async function handleConfirmFunding(req: Request, res: Response): Promise
       paymentIntentId,
       paymentReference,
       provider = 'stripe',
-      userIsOrgAdmin,
     } = req.body || {};
 
     const effectiveReference = providerPaymentReference || paymentReference || paymentIntentId;
@@ -67,10 +66,10 @@ export async function handleConfirmFunding(req: Request, res: Response): Promise
       });
     }
 
-    const isClient =
-      callerUid === contract.creatorId ||
-      authUser?.isCeo ||
-      (Boolean(userIsOrgAdmin) && Boolean(contract.organizationId));
+    // Never trust an organization-admin flag supplied in the request body.
+    // Until server-side organization membership is verified here, only the contract
+    // creator and the cryptographically identified platform CEO may confirm funding.
+    const isClient = callerUid === contract.creatorId || authUser?.isCeo;
     if (!isClient) {
       return res.status(403).json({
         error: 'Unauthorized: Only the contract Client/Creator or Org Admin can confirm milestone escrow.',
