@@ -103,6 +103,10 @@ async function startServer() {
         console.log(`[Stripe Webhook] Duplicate event ignored: ${event.id}`);
         return res.status(200).json({ received: true, status: 'duplicate_ignored' });
       }
+      if (existingEvent?.status === 'failed') {
+        console.warn(`[Stripe Webhook] Previously rejected event ignored: ${event.id}`);
+        return res.status(200).json({ received: true, status: 'permanent_failure_ignored' });
+      }
 
       try {
         switch (event.type) {
@@ -114,21 +118,25 @@ async function startServer() {
             const clientId = metadata.clientId;
             const clientName = metadata.clientName || 'Client';
 
-            if (contractId && milestoneId && clientId) {
-              const grossAmount = paymentIntent.amount ? paymentIntent.amount / 100 : 0;
-              await recordMilestoneFunded({
-                contractId,
-                milestoneId,
-                payerId: clientId,
-                payerName: clientName,
-                amount: grossAmount,
-                currency: (paymentIntent.currency || 'usd').toUpperCase(),
-                paymentIntentId: paymentIntent.id,
-                provider: 'stripe',
-                eventId: event.id,
-              });
-              console.log(`[Stripe Webhook] Milestone funded: ${milestoneId} on contract ${contractId}`);
+            if (!contractId || !milestoneId || !clientId) {
+              const reason = 'Missing contractId, milestoneId, or clientId in Stripe payment metadata.';
+              await recordWebhookEventPermanentFailure(event.id, reason, 'stripe', event.type);
+              return res.status(200).json({ received: true, status: 'invalid_metadata_ignored' });
             }
+
+            const grossAmount = paymentIntent.amount / 100;
+            await recordMilestoneFunded({
+              contractId,
+              milestoneId,
+              payerId: clientId,
+              payerName: clientName,
+              amount: grossAmount,
+              currency: (paymentIntent.currency || 'usd').toUpperCase(),
+              paymentIntentId: paymentIntent.id,
+              provider: 'stripe',
+              eventId: event.id,
+            });
+            console.log(`[Stripe Webhook] Milestone funded: ${milestoneId} on contract ${contractId}`);
             break;
           }
 
