@@ -1,4 +1,5 @@
 import {
+import { isDesignatedContractParty } from './contractPartyAuthorization';
   collection,
   doc,
   getDoc,
@@ -628,8 +629,8 @@ export async function acceptContract(
     throw new Error(`Contract ${contractId} not found.`);
   }
 
-  const isCreator = currentUserId === contract.creatorId;
-  const isTalent = currentUserId === contract.talentId;
+  const isCreator = isDesignatedContractParty(contract, currentUserId, 'creator');
+  const isTalent = isDesignatedContractParty(contract, currentUserId, 'talent');
 
   if (!isCreator && !isTalent) {
     throw new Error('Unauthorized: Only designated contract parties (Creator or Talent) can accept terms.');
@@ -696,8 +697,8 @@ export async function activateContract(
     throw new Error(`Contract ${contractId} not found.`);
   }
 
-  const isCreator = currentUserId === contract.creatorId;
-  const isTalent = currentUserId === contract.talentId;
+  const isCreator = isDesignatedContractParty(contract, currentUserId, 'creator');
+  const isTalent = isDesignatedContractParty(contract, currentUserId, 'talent');
 
   if (!isCreator && !isTalent) {
     throw new Error('Unauthorized: Only contract parties can activate the contract.');
