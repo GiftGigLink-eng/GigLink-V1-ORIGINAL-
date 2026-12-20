@@ -550,6 +550,7 @@ export async function serverRecordMilestonePaymentReleased(params: {
   transferId?: string;
   paymentProvider?: PaymentProvider;
   provider?: PaymentProvider;
+  isPlatformAdmin?: boolean;
 }): Promise<{
   contract: GigLinkContract;
   milestone: ContractMilestone;
@@ -717,6 +718,7 @@ export async function serverRecordMilestoneRefund(params: {
   refundId?: string;
   paymentProvider?: PaymentProvider;
   provider?: PaymentProvider;
+  isPlatformAdmin?: boolean;
 }): Promise<{
   contract: GigLinkContract;
   milestone: ContractMilestone;
