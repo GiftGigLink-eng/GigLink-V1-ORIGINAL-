@@ -676,7 +676,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                 type="button"
                 id="confirm-escrow-refund-btn"
                 disabled={actionLoadingId === refundModalMilestone.id}
-                onClick={handleRefundMilestone}
+                onClick={() => handleRefundMilestone()}
                 className="px-5 py-2 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50 transition-colors min-h-[44px]"
               >
                 {actionLoadingId === refundModalMilestone.id ? 'Processing...' : `Refund $${refundModalMilestone.amount}`}
