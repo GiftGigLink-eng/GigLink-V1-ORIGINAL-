@@ -12,9 +12,13 @@ export const ProfileOnboardingPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const personaParam = searchParams.get('persona');
 
-  if (personaParam === 'partner' || personaParam === 'creator' || personaParam === 'client') {
+  if (personaParam === 'partner') {
+    return <TalentOnboardingPage persona="partner" />;
+  }
+
+  if (personaParam === 'client' || personaParam === 'creator') {
     return <CreatorOnboardingPage />;
   }
 
-  return <TalentOnboardingPage />;
+  return <TalentOnboardingPage persona="learner" />;
 };
