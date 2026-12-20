@@ -38,7 +38,7 @@ jobs:
         run: bun run lint
 
       - name: Isolated unit tests
-        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts
+        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts
 
       - name: Production build
         run: bun run build
