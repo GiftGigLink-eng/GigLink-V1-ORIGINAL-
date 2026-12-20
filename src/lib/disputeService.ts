@@ -4,14 +4,13 @@
  * Implements:
  * 1. Dispute initiation on active contracts/milestones with evidence tracking
  * 2. Mutual Cancellation negotiation (two-way agreement)
- * 3. Server-authoritative platform administrator mediation & arbitration
+ * 3. Admin arbitration validation with financial execution disabled until provider-backed settlement exists
  * 4. Resilient persistence across local authoritative store and Firestore
- * 5. Phase 4 financial reconciliation with 0 rounding loss
+ * 5. Provider-confirmed financial settlement is required before any financial resolution
  */
 
 import {
   ContractDisputeRecord,
-  ContractDisputeStatus,
   DisputeEvidence,
   DisputeReasonCategory,
   MutualCancellationProposal,
@@ -422,7 +421,7 @@ export function canAdminArbitrateDispute(
   if (!contract) return { allowed: false, reason: 'Contract does not exist.' };
 
   // 1. Strict Administrator Authorization Check
-  if (!userIsAdmin) {
+  if (!userIsAdmin || !adminId.trim()) {
     return { allowed: false, reason: 'Unauthorized: Only verified Platform Administrators can execute arbitration verdicts.' };
   }
 
