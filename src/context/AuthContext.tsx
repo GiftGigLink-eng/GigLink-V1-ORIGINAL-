@@ -257,7 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Never trust a profile-stored admin role; only a verified Firebase custom claim can activate it.
   useEffect(() => {
     if (!profile) return;
-    const rawRole = profile.activeRole === 'client' ? 'creator' : profile.activeRole;
+    const rawRole = (profile.activeRole as string) === 'client' ? 'creator' : profile.activeRole;
     const personaFallback = mapPersonaToRole(resolvePrimaryPersona(profile.primaryPersona, profile.activePersona));
     const resolvedRole: GigLinkRole =
       rawRole === 'admin' && !isTokenAdmin ? personaFallback : (rawRole as GigLinkRole) || personaFallback;
