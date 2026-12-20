@@ -45,7 +45,7 @@ import {
   getContractLedgerRecords,
   setAuthoritativeLedgerWriter,
 } from '../../lib/financialLedgerService';
-import { assertValidPaymentStateTransition } from './paymentStateMachine';
+import { assertValidPaymentStateTransition, requiresReleaseCommitBeforePayoutSuccess } from './paymentStateMachine';
 import { assertPaymentsActive } from './paymentSandboxGuard';
 import { getContract, normalizeContractData } from '../../lib/contractService';
 import { isOrganizationAdminMember } from '../../lib/organizationAuthorization';
@@ -1190,23 +1190,33 @@ export async function serverReconcileMilestonePayout(params: {
   );
 
   if (verif.status === 'succeeded') {
-    const rel = await serverRecordMilestonePaymentReleased({
-      contractId: params.contractId,
-      milestoneId: params.milestoneId,
-      authorizedByUserId: contract.creatorId,
-      providerPayoutReference: verif.payoutId || payoutRef,
-      paymentProvider: params.provider || milestone.paymentProvider || 'paystack',
-    });
+    // A previous API attempt may already have committed RELEASED before a
+    // transient failure prevented the PAID_OUT ledger write. Do not attempt
+    // the RELEASED transition again for released/payout_pending/payout_failed.
+    if (requiresReleaseCommitBeforePayoutSuccess(milestone.paymentState)) {
+      await serverRecordMilestonePaymentReleased({
+        contractId: params.contractId,
+        milestoneId: params.milestoneId,
+        authorizedByUserId: contract.creatorId,
+        providerPayoutReference: verif.payoutId || payoutRef,
+        paymentProvider: params.provider || milestone.paymentProvider || 'paystack',
+      });
+    } else if (!['released', 'payout_pending', 'payout_failed', 'paid_out'].includes(milestone.paymentState)) {
+      throw new Error(`Cannot finalize provider-confirmed payout from milestone state '${milestone.paymentState}'.`);
+    }
+
     const succLedger = await serverRecordMilestonePayoutSuccess({
       contractId: params.contractId,
       milestoneId: params.milestoneId,
       payoutReference: verif.payoutId || payoutRef,
       provider: params.provider || milestone.paymentProvider || 'paystack',
     });
+    const finalizedContract = await serverGetContract(params.contractId);
+    const finalizedMilestone = finalizedContract?.milestones.find((m) => m.id === params.milestoneId);
     return {
       status: 'succeeded',
-      contract: rel.contract,
-      milestone: { ...rel.milestone, paymentState: 'paid_out' },
+      contract: finalizedContract || contract,
+      milestone: finalizedMilestone || { ...milestone, paymentState: 'paid_out' },
       ledgerRecord: succLedger,
     };
   } else if (verif.status === 'failed') {
