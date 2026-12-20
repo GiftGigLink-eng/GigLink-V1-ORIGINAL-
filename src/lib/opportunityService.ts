@@ -239,14 +239,10 @@ export async function createOpportunity(
     updatedAt: now,
   };
 
+  // Persist first. A successful return must mean the opportunity exists in Firestore.
+  const docRef = doc(db, 'opportunities', oppId);
+  await setDoc(docRef, oppDoc);
   opportunitiesStore.set(oppId, oppDoc);
-
-  try {
-    const docRef = doc(db, 'opportunities', oppId);
-    await setDoc(docRef, oppDoc);
-  } catch (err) {
-    console.warn('[OpportunityService] Firestore createOpportunity notice:', err);
-  }
 
   return oppId;
 }
@@ -267,14 +263,10 @@ export async function updateOpportunity(
     updatedAt: now,
   };
 
+  // Do not report a state transition or cache uncommitted data when Firestore rejects it.
+  const docRef = doc(db, 'opportunities', oppId);
+  await updateDoc(docRef, payload as any);
   opportunitiesStore.set(oppId, payload);
-
-  try {
-    const docRef = doc(db, 'opportunities', oppId);
-    await updateDoc(docRef, payload as any);
-  } catch (err) {
-    console.warn('[OpportunityService] Firestore updateOpportunity notice:', err);
-  }
 }
 
 /**
@@ -410,14 +402,10 @@ export async function submitOpportunityApplication(params: {
     updatedAt: now,
   };
 
+  // A submitted application must be durably recorded before it is shown as submitted.
+  const docRef = doc(db, 'applications', appId);
+  await setDoc(docRef, applicationDoc);
   applicationsStore.set(appId, applicationDoc);
-
-  try {
-    const docRef = doc(db, 'applications', appId);
-    await setDoc(docRef, applicationDoc);
-  } catch (err) {
-    console.warn('[OpportunityService] Firestore submitOpportunityApplication notice:', err);
-  }
 
   return appId;
 }
@@ -575,19 +563,14 @@ export async function reviewApplication(
     updatedAt: now,
   };
 
+  const docRef = doc(db, 'applications', existingApp.id);
+  await updateDoc(docRef, {
+    status: newStatus,
+    creatorFeedback: feedback || existingApp.creatorFeedback || null,
+    reviewedAt: now,
+    updatedAt: now,
+  });
   applicationsStore.set(existingApp.id, updated);
-
-  try {
-    const docRef = doc(db, 'applications', existingApp.id);
-    await updateDoc(docRef, {
-      status: newStatus,
-      creatorFeedback: feedback || existingApp.creatorFeedback || null,
-      reviewedAt: now,
-      updatedAt: now,
-    });
-  } catch (err) {
-    console.warn('[OpportunityService] reviewApplication notice:', err);
-  }
 }
 
 /**
@@ -601,15 +584,10 @@ export async function withdrawApplication(existingApp: OpportunityApplication): 
     updatedAt: now,
   };
 
+  const docRef = doc(db, 'applications', existingApp.id);
+  await updateDoc(docRef, {
+    status: 'withdrawn',
+    updatedAt: now,
+  });
   applicationsStore.set(existingApp.id, updated);
-
-  try {
-    const docRef = doc(db, 'applications', existingApp.id);
-    await updateDoc(docRef, {
-      status: 'withdrawn',
-      updatedAt: now,
-    });
-  } catch (err) {
-    console.warn('[OpportunityService] withdrawApplication notice:', err);
-  }
 }
