@@ -10,7 +10,7 @@ interface PersonaOption {
   badge: string;
   icon: React.ReactNode;
   description: string;
-  targetWizard: '/onboarding/talent' | '/onboarding/creator' | '/onboarding/enterprise' | '/onboarding/institution';
+  targetWizard: '/onboarding/talent' | '/onboarding/profile?persona=partner' | '/onboarding/creator' | '/onboarding/enterprise';
   color: string;
   hoverBorder: string;
 }
@@ -28,31 +28,31 @@ const PERSONA_OPTIONS: PersonaOption[] = [
   },
   {
     id: 'partner',
-    title: 'Creator Workspace',
-    badge: 'Individual Client Profile',
+    title: 'Partner Workspace',
+    badge: 'Individual Professional Partner Profile',
     icon: <Briefcase className="h-7 w-7 text-emerald-600 dark:text-emerald-400" />,
-    description: 'Establish your client identity, hiring preferences, post verified listings, evaluate incoming talent proposals, and fund escrow.',
-    targetWizard: '/onboarding/creator',
+    description: 'Create your individual professional profile, showcase your capabilities, and prepare to offer services to clients.',
+    targetWizard: '/onboarding/profile?persona=partner',
     color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300',
     hoverBorder: 'hover:border-emerald-500 dark:hover:border-emerald-400',
   },
   {
     id: 'client',
-    title: 'Enterprise Workspace',
-    badge: 'Organization / Company Profile',
+    title: 'Client Workspace',
+    badge: 'Individual Client Profile',
     icon: <UserCheck className="h-7 w-7 text-blue-600 dark:text-blue-400" />,
-    description: 'Manage corporate talent benches, coordinate team seats, track organizational KYB compliance, and post large-scale enterprise contracts.',
-    targetWizard: '/onboarding/enterprise',
+    description: 'Set up your client identity, describe the work you need, and connect with qualified professionals.',
+    targetWizard: '/onboarding/creator',
     color: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300',
     hoverBorder: 'hover:border-blue-500 dark:hover:border-blue-400',
   },
   {
     id: 'organization_admin',
-    title: 'Institution & Admin Workspace',
-    badge: 'Institution / Verifier Profile',
+    title: 'Organization Admin Workspace',
+    badge: 'Company or Institution Profile',
     icon: <Building className="h-7 w-7 text-purple-600 dark:text-purple-400" />,
-    description: 'Issue verifiable certificates, audit project proofs, adjudicate KYC verification queues, and oversee institutional governance.',
-    targetWizard: '/onboarding/institution',
+    description: 'Create and manage a company or institution profile, then establish its verified organization membership and workspace.',
+    targetWizard: '/onboarding/enterprise',
     color: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300',
     hoverBorder: 'hover:border-purple-500 dark:hover:border-purple-400',
   },
