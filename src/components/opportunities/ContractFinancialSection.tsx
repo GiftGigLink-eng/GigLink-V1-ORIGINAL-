@@ -185,17 +185,18 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
   };
 
   // Client Action: Process Refund of Held Escrow Funds
-  const handleRefundMilestone = async () => {
-    if (!refundModalMilestone) return;
+  const handleRefundMilestone = async (targetMilestone?: ContractMilestone) => {
+    const milestoneToRefund = targetMilestone || refundModalMilestone;
+    if (!milestoneToRefund) return;
 
     setActionError(null);
     setActionSuccess(null);
-    setActionLoadingId(refundModalMilestone.id);
+    setActionLoadingId(milestoneToRefund.id);
 
     try {
       const data = await postApi('/api/payments/refund-milestone', {
         contractId: contract.id,
-        milestoneId: refundModalMilestone.id,
+        milestoneId: milestoneToRefund.id,
         authorizedByUserId: currentUserId,
         reason: refundReason.trim() || 'Client authorized refund',
       });
@@ -213,7 +214,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
         return;
       }
 
-      setActionSuccess(data.status === 'pending' ? `Refund request submitted for "${refundModalMilestone.title}"; awaiting provider confirmation.` : `Refund confirmed for "${refundModalMilestone.title}".`);
+      setActionSuccess(data.status === 'pending' ? `Refund request submitted for "${milestoneToRefund.title}"; awaiting provider confirmation.` : `Refund confirmed for "${milestoneToRefund.title}".`);
       setRefundModalMilestone(null);
       setRefundReason('');
       await fetchLedger();
@@ -469,6 +470,19 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                       className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors min-h-[38px]"
                     >
                       Refund
+                    </button>
+                  )}
+
+                  {/* Retry-safe provider lookup for a previously reserved refund */}
+                  {isManager && m.paymentState === 'refund_pending' && (
+                    <button
+                      type="button"
+                      id={`reconcile-refund-btn-${m.id}`}
+                      disabled={isLoadingThis}
+                      onClick={() => handleRefundMilestone(m)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-50 transition-colors min-h-[38px]"
+                    >
+                      {isLoadingThis ? 'Checking...' : 'Check refund status'}
                     </button>
                   )}
 
