@@ -85,7 +85,7 @@ export const EnterpriseOnboardingPage: React.FC = () => {
 
     try {
       await completeOrganizationOnboarding({
-        persona: 'enterprise',
+        persona: 'organization_admin',
         orgName: companyName.trim(),
         orgType: 'company',
         description: companyBio.trim(),
