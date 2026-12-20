@@ -368,6 +368,26 @@ async function startServer() {
             break;
           }
 
+          case 'refund.pending':
+          case 'refund.processing':
+          case 'refund.needs-attention': {
+            const refundReference = event.paymentReference;
+            if (refundReference) {
+              const operationRef = getAdminFirestore().collection('refundOperations').doc(refundReference);
+              const operationSnap = await operationRef.get();
+              if (operationSnap.exists) {
+                const operation = operationSnap.data() || {};
+                if (operation.status !== 'processed' && operation.status !== 'failed') {
+                  const status = event.eventType === 'refund.needs-attention'
+                    ? 'needs_attention'
+                    : event.eventType === 'refund.processing' ? 'processing' : 'pending';
+                  await operationRef.set({ status, updatedAt: new Date().toISOString() }, { merge: true });
+                }
+              }
+            }
+            break;
+          }
+
           case 'refund.processed':
           case 'refund.failed': {
             let refundContractId = contractId;
