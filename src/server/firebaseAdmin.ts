@@ -14,8 +14,34 @@ import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { getAuth, Auth } from 'firebase-admin/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const STAGING_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
+const PRODUCTION_FIREBASE_PROJECT_ID = 'giglink-bf27b';
+
 export function getTargetProjectId(): string {
-  return process.env.GCLOUD_PROJECT || firebaseConfig.projectId || 'giglink-bf27b';
+  const target = process.env.GIGLINK_FIREBASE_TARGET;
+  if (target && target !== 'production' && target !== 'staging') {
+    throw new Error('GIGLINK_FIREBASE_TARGET must be either production or staging.');
+  }
+
+  const configuredProject = process.env.GIGLINK_FIREBASE_PROJECT_ID;
+  const runtimeProject = process.env.GCLOUD_PROJECT;
+
+  if (target === 'staging') {
+    if (configuredProject && configuredProject !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: configured project does not match the approved GigLink staging project.');
+    }
+    if (runtimeProject && runtimeProject !== STAGING_FIREBASE_PROJECT_ID) {
+      throw new Error('Staging Admin SDK refused: GCLOUD_PROJECT does not match the staging project.');
+    }
+    return STAGING_FIREBASE_PROJECT_ID;
+  }
+
+  // A staging project must never be selected implicitly through GCLOUD_PROJECT.
+  if (runtimeProject === STAGING_FIREBASE_PROJECT_ID || configuredProject === STAGING_FIREBASE_PROJECT_ID) {
+    throw new Error('Staging Firebase requires explicit GIGLINK_FIREBASE_TARGET=staging.');
+  }
+
+  return runtimeProject || firebaseConfig.projectId || PRODUCTION_FIREBASE_PROJECT_ID;
 }
 
 let adminApp: App | null = null;
@@ -25,11 +51,15 @@ let adminAuth: Auth | null = null;
 export function getAdminApp(): App {
   if (!adminApp) {
     const existingApps = getApps();
+    const targetProjectId = getTargetProjectId();
     if (existingApps.length > 0) {
       adminApp = existingApps[0];
+      if (adminApp.options.projectId !== targetProjectId) {
+        throw new Error('Firebase Admin SDK refused: initialized app project does not match the selected Firebase target.');
+      }
     } else {
       adminApp = initializeApp({
-        projectId: getTargetProjectId(),
+        projectId: targetProjectId,
       });
     }
   }
