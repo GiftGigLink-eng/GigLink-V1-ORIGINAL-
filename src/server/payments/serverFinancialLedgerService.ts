@@ -1059,6 +1059,12 @@ export async function serverRecordMilestonePayoutSuccess(params: {
     }
     const milestone = currentContract.milestones[mIdx];
 
+    // Provider settlement must correlate to the exact durable reservation.
+    // Never let an unrelated or stale provider reference finalize this milestone.
+    if (!payoutReference || milestone.providerPayoutReference !== payoutReference) {
+      throw new Error('Payout confirmation reference does not match the reserved provider operation.');
+    }
+
     // Read deterministic payout ledger record for idempotency check
     const ledgerSnap = await txn.get(ledgerRef);
     if (ledgerSnap.exists && milestone.paymentState === 'paid_out') {
@@ -1213,6 +1219,13 @@ export async function serverRecordMilestonePayoutFailure(params: {
       throw new Error(`Milestone ${milestoneId} not found on contract.`);
     }
     const milestone = currentContract.milestones[mIdx];
+
+    // Failure events must match the currently reserved provider transfer.
+    // Ignore neither a missing reference nor a reference for another attempt.
+    if (!payoutReference || milestone.providerPayoutReference !== payoutReference) {
+      throw new Error('Payout failure reference does not match the reserved provider operation.');
+    }
+
     const existingLedgerSnap = await txn.get(ledgerRef);
 
     // INVARIANT: Terminal 'paid_out' state cannot be overwritten by out-of-order failure events
