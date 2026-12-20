@@ -475,7 +475,7 @@ export class PaystackAdapter implements PaymentAdapter {
    * Calls POST /refund to process refund back to the Client.
    */
   public async executeRefund(params: RefundParams): Promise<RefundResult> {
-    const { transactionReference, amount, reason } = params;
+    const { transactionReference, amount, reason, reference } = params;
 
     if (!transactionReference) {
       throw new Error('Paystack refund error: transactionReference is required.');
@@ -484,6 +484,7 @@ export class PaystackAdapter implements PaymentAdapter {
     const payload: Record<string, any> = {
       transaction: transactionReference,
       merchant_note: reason || 'Client authorized refund',
+      ...(reference ? { reference } : {}),
     };
 
     if (amount && amount > 0) {
@@ -492,14 +493,26 @@ export class PaystackAdapter implements PaymentAdapter {
 
     const res = await this.request('POST', '/refund', payload);
 
-    if (res.status >= 400 || !res.data?.status) {
-      const errorMsg = res.data?.message || `Paystack refund rejected (HTTP ${res.status})`;
+    let response = res;
+    if (response.status === 409 && reference) {
+      // Paystack's unique reference makes a retry safe after an ambiguous timeout.
+      // A conflict means the original refund exists; retrieve it rather than creating another.
+      response = await this.request('GET', `/refund?reference=${encodeURIComponent(reference)}`);
+    }
+    if (response.status >= 400 || !response.data?.status) {
+      const errorMsg = response.data?.message || `Paystack refund rejected (HTTP ${response.status})`;
       throw new Error(`Paystack refund execution failed: ${errorMsg}`);
     }
 
-    const refundData = res.data.data;
-    const refundId = String(refundData?.id || refundData?.transaction_reference || `ref_${Date.now()}`);
-    const refundStatus = refundData?.status;
+    const responseData = response.data.data;
+    const refundData = Array.isArray(responseData)
+      ? responseData.find((item: any) => item?.reference === reference || item?.refund_reference === reference)
+      : responseData;
+    if (!refundData) {
+      throw new Error('Paystack accepted the refund reference but did not return a matching refund record.');
+    }
+    const refundId = String(refundData?.reference || refundData?.refund_reference || reference || refundData?.id || '');
+    const refundStatus = String(refundData?.status || '').toLowerCase();
 
     return {
       refundId,
