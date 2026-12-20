@@ -204,7 +204,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
         throw new Error(data.error || 'Failed to process refund.');
       }
 
-      setActionSuccess(`Escrow refund processed for "${refundModalMilestone.title}".`);
+      setActionSuccess(data.status === 'pending' ? `Refund request submitted for "${refundModalMilestone.title}"; awaiting provider confirmation.` : `Refund confirmed for "${refundModalMilestone.title}".`);
       setRefundModalMilestone(null);
       setRefundReason('');
       onContractUpdated(data.contract);
