@@ -15,7 +15,6 @@
 import { Request, Response } from 'express';
 import { VerifiedPaymentUser } from './paymentAuth';
 import { defaultPaymentOrchestrator } from './PaymentOrchestrator';
-import { getContract } from '../../lib/contractService';
 import {
   serverRecordMilestoneFunded as recordMilestoneFunded,
   serverGetContractLedgerRecords as getContractLedgerRecords,
