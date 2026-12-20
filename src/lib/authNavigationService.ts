@@ -165,7 +165,8 @@ export function getRoleGuardedRedirect(
       return false;
     });
     if (!isAuthorized) {
-      return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+      const safeFallbackRole = userAllowedRoles.includes(activeRole) ? activeRole : (userAllowedRoles[0] || 'talent');
+      return ROLE_DEFINITIONS[safeFallbackRole]?.homeRoute || '/talent/dashboard';
     }
   }
 
