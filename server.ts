@@ -985,6 +985,14 @@ async function startServer() {
       const milestone = contract.milestones.find((item) => item.id === milestoneId);
       if (!milestone) return res.status(404).json({ error: `Milestone ${milestoneId} not found.` });
 
+      const refundProvider = milestone.paymentProvider ||
+        (milestone.providerPaymentReference?.startsWith('pstk_') ? 'paystack' : 'stripe');
+      if (refundProvider !== 'paystack') {
+        return res.status(501).json({
+          error: `Refunds for the original ${refundProvider} payment provider are not enabled. No refund operation was reserved.`,
+        });
+      }
+
       reservation = await reserveMilestoneRefund({
         contractId: contract.id,
         milestoneId: milestone.id,
@@ -1006,7 +1014,7 @@ async function startServer() {
         reservation.contract,
         reservation.milestone,
         reason,
-        { preferredProvider: 'paystack', refundReference: reservation.refundReference }
+        { preferredProvider: refundProvider, refundReference: reservation.refundReference }
       );
 
       if (refundResult.status === 'succeeded') {
@@ -1060,7 +1068,7 @@ async function startServer() {
         provider: refundResult.provider,
       });
     } catch (err: any) {
-      console.error('[Payment Orchestrator] Refund remains pending pending provider reconciliation:', err);
+      console.error('[Payment Orchestrator] Refund status remains pending provider reconciliation:', err);
       if (reservation) {
         return res.status(202).json({
           success: true,
