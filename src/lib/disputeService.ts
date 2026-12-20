@@ -9,8 +9,6 @@
  * 5. Phase 4 financial reconciliation with 0 rounding loss
  */
 
-import { doc, setDoc, runTransaction } from 'firebase/firestore';
-import { db } from '../config/firebase';
 import {
   ContractDisputeRecord,
   ContractDisputeStatus,
@@ -19,11 +17,9 @@ import {
   MutualCancellationProposal,
   AdminArbitrationVerdict,
   GigLinkContract,
-  ContractMilestone,
   FinancialLedgerRecord,
 } from '../types';
 import { getContract, persistContract, normalizeContractData } from './contractService';
-import { appendLedgerRecord } from './financialLedgerService';
 import { calculatePlatformFee } from './financialService';
 
 // Mutex queue per contract ID to serialize concurrent local and transaction operations
@@ -339,12 +335,21 @@ export function canRespondToCancellationProposal(
     return { allowed: false, reason: 'Unauthorized: Only the counterparty can respond to this proposal.' };
   }
 
+  // A mutual decision may be recorded only after the server has a provider-backed
+  // settlement workflow. The legacy client-side settlement path is intentionally disabled.
+  if (decision === 'accept') {
+    return {
+      allowed: false,
+      reason: 'Cancellation acceptance is temporarily unavailable until provider-confirmed settlement is enabled. No funds have been moved.',
+    };
+  }
+
   return { allowed: true };
 }
 
 /**
  * Respond to a mutual cancellation proposal (Accept or Reject)
- * When accepted, executes atomic Phase 4 financial settlement across held escrow.
+ * Acceptance is fail-closed until provider-confirmed settlement is implemented.
  */
 export async function respondToCancellationProposal(params: {
   contractId: string;
@@ -396,150 +401,11 @@ export async function respondToCancellationProposal(params: {
       return { contract: updatedContract, proposal: { ...existingProposal, status: 'rejected' } };
     }
 
-    // --- DECISION IS ACCEPT: EXECUTE FINANCIAL SETTLEMENT ---
-    const refundGross = existingProposal.refundToClientAmount;
-    const talentGross = existingProposal.releaseToTalentAmount;
-
-    // Zero-rounding Platform fee calculation on Talent portion
-    const feeSplit = calculatePlatformFeeSplit(talentGross);
-
-    const generatedLedgerRecords: FinancialLedgerRecord[] = [];
-
-    // 1. Write Client Refund Ledger Record if > 0
-    if (refundGross > 0) {
-      const refundRecord = await appendLedgerRecord({
-        id: `tx_settle_ref_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        contractId,
-        payerId: currentContract.talentId,
-        payerName: currentContract.talentName || 'Talent',
-        recipientId: currentContract.creatorId,
-        recipientName: currentContract.creatorName || 'Client',
-        amount: refundGross,
-        currency: existingProposal.currency || 'USD',
-        platformFeeRate: 0,
-        platformFeeAmount: 0,
-        netTalentAmount: 0,
-        type: 'refund_completed',
-        provider: 'stripe',
-        status: 'succeeded',
-        description: `Mutual Cancellation Settlement: Full/Partial refund to client (${responseNote || 'Mutual Agreement'})`,
-        metadata: {
-          proposalId,
-          settlementType: 'mutual_cancellation',
-          refundGross,
-        },
-        createdAt: now,
-      });
-      generatedLedgerRecords.push(refundRecord);
-    }
-
-    // 2. Write Talent Release & Platform Fee Ledger Record if > 0
-    if (talentGross > 0) {
-      const releaseRecord = await appendLedgerRecord({
-        id: `tx_settle_rel_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        contractId,
-        payerId: currentContract.creatorId,
-        payerName: currentContract.creatorName || 'Client',
-        recipientId: currentContract.talentId,
-        recipientName: currentContract.talentName || 'Talent',
-        amount: feeSplit.grossAmount,
-        currency: existingProposal.currency || 'USD',
-        platformFeeRate: 0.05,
-        platformFeeAmount: feeSplit.platformFeeAmount,
-        netTalentAmount: feeSplit.netTalentAmount,
-        type: 'milestone_released',
-        provider: 'stripe',
-        status: 'succeeded',
-        description: `Mutual Cancellation Settlement: Partial milestone compensation to talent (${responseNote || 'Mutual Agreement'})`,
-        metadata: {
-          proposalId,
-          settlementType: 'mutual_cancellation',
-          talentGross,
-          platformFeeAmount: feeSplit.platformFeeAmount,
-          netTalentAmount: feeSplit.netTalentAmount,
-        },
-        createdAt: now,
-      });
-      generatedLedgerRecords.push(releaseRecord);
-    }
-
-    // 3. Transition all held milestones to refunded / released
-    const updatedMilestones: ContractMilestone[] = currentContract.milestones.map((m) => {
-      if (m.paymentState === 'held') {
-        return {
-          ...m,
-          paymentState: refundGross > 0 && talentGross === 0 ? 'refunded' : 'released',
-          disputeStatus: 'resolved_refunded',
-          status: 'cancelled',
-          updatedAt: now,
-        };
-      }
-      return m;
-    });
-
-    const updatedProposals = currentContract.cancellationProposals!.map((p) => {
-      if (p.id === proposalId) {
-        return {
-          ...p,
-          status: 'accepted' as const,
-          respondedAt: now,
-          respondedByUserId: userId,
-          responseNote: responseNote || null,
-        };
-      }
-      return p;
-    });
-
-    // 4. Resolve active disputes
-    const updatedDisputes = (currentContract.disputes || []).map((d) => {
-      if (d.status === 'open' || d.status === 'under_admin_review') {
-        return {
-          ...d,
-          status: 'resolved_mutual_agreement' as const,
-          resolvedAt: now,
-          updatedAt: now,
-        };
-      }
-      return d;
-    });
-
-    const updatedContract: GigLinkContract = {
-      ...currentContract,
-      status: 'cancelled',
-      disputeStatus: 'resolved_mutual_agreement',
-      disputes: updatedDisputes,
-      cancellationProposals: updatedProposals,
-      milestones: updatedMilestones,
-      cancelledAt: now,
-      updatedAt: now,
-    };
-
-    // Distributed atomic transaction sync
-    try {
-      await runTransaction(db, async (txn) => {
-        const contractRef = doc(db, 'contracts', updatedContract.id);
-        txn.set(contractRef, updatedContract, { merge: true });
-        for (const rec of generatedLedgerRecords) {
-          const ledgerRef = doc(db, 'financialLedger', rec.id);
-          txn.set(ledgerRef, rec);
-        }
-      });
-    } catch (txnErr) {
-      console.warn('[DisputeService] Firestore transaction sync notice (persisting to store):', txnErr);
-    }
-
-    await persistContract(updatedContract);
-
-    return {
-      contract: updatedContract,
-      proposal: {
-        ...existingProposal,
-        status: 'accepted',
-        respondedAt: now,
-        respondedByUserId: userId,
-      },
-      ledgerRecords: generatedLedgerRecords,
-    };
+    // Defensive fail-closed guard: do not create successful-looking ledger records
+    // or transition milestone payment states without provider-confirmed settlement.
+    throw new Error(
+      'Cancellation acceptance is unavailable until provider-confirmed settlement is enabled. No funds have been moved.'
+    );
   });
 }
 
@@ -584,12 +450,17 @@ export function canAdminArbitrateDispute(
     };
   }
 
-  return { allowed: true };
+  // A verdict must not be represented as a financial resolution until each
+  // provider refund/payout has been reserved and independently confirmed.
+  return {
+    allowed: false,
+    reason: 'Admin arbitration settlement is unavailable until provider-confirmed refund and payout orchestration is enabled. No funds have been moved.',
+  };
 }
 
 /**
  * Server-Authoritative Platform Admin Arbitration Verdict
- * Executes binding split settlement and transitions dispute and contract status.
+ * Financial execution is fail-closed until provider-backed settlement is implemented.
  */
 export async function executeAdminArbitration(params: {
   contractId: string;
@@ -632,135 +503,11 @@ export async function executeAdminArbitration(params: {
       throw new Error(check.reason);
     }
 
-    const now = new Date().toISOString();
-    const feeSplit = calculatePlatformFeeSplit(talentReleaseGrossAmount);
-    const ledgerRecords: FinancialLedgerRecord[] = [];
-
-    // 1. Client Refund Ledger Entry
-    if (clientRefundAmount > 0) {
-      const refundRecord = await appendLedgerRecord({
-        id: `tx_arbit_ref_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        contractId,
-        payerId: currentContract.talentId,
-        payerName: currentContract.talentName || 'Talent',
-        recipientId: currentContract.creatorId,
-        recipientName: currentContract.creatorName || 'Client',
-        amount: clientRefundAmount,
-        currency,
-        platformFeeRate: 0,
-        platformFeeAmount: 0,
-        netTalentAmount: 0,
-        type: 'refund_completed',
-        provider: 'stripe',
-        status: 'succeeded',
-        description: `Admin Arbitration: Client refund awarded by platform arbitration (${adminNotes})`,
-        metadata: {
-          arbitratedByAdminId: adminId,
-          verdictType,
-          clientRefundAmount,
-        },
-        createdAt: now,
-      });
-      ledgerRecords.push(refundRecord);
-    }
-
-    // 2. Talent Payout & Platform Fee Ledger Entry
-    if (talentReleaseGrossAmount > 0) {
-      const releaseRecord = await appendLedgerRecord({
-        id: `tx_arbit_rel_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        contractId,
-        payerId: currentContract.creatorId,
-        payerName: currentContract.creatorName || 'Client',
-        recipientId: currentContract.talentId,
-        recipientName: currentContract.talentName || 'Talent',
-        amount: feeSplit.grossAmount,
-        currency,
-        platformFeeRate: 0.05,
-        platformFeeAmount: feeSplit.platformFeeAmount,
-        netTalentAmount: feeSplit.netTalentAmount,
-        type: 'milestone_released',
-        provider: 'stripe',
-        status: 'succeeded',
-        description: `Admin Arbitration: Talent compensation awarded by platform arbitration (${adminNotes})`,
-        metadata: {
-          arbitratedByAdminId: adminId,
-          verdictType,
-          grossTalentAmount: feeSplit.grossAmount,
-          platformFeeAmount: feeSplit.platformFeeAmount,
-          netTalentAmount: feeSplit.netTalentAmount,
-        },
-        createdAt: now,
-      });
-      ledgerRecords.push(releaseRecord);
-    }
-
-    const verdict: AdminArbitrationVerdict = {
-      arbitratedByAdminId: adminId,
-      arbitratedAt: now,
-      verdictType,
-      clientRefundAmount,
-      talentReleaseGrossAmount: feeSplit.grossAmount,
-      talentReleaseFeeAmount: feeSplit.platformFeeAmount,
-      talentReleaseNetAmount: feeSplit.netTalentAmount,
-      adminNotes,
-      financialLedgerRecordIds: ledgerRecords.map((r) => r.id),
-    };
-
-    // Update milestones
-    const updatedMilestones: ContractMilestone[] = currentContract.milestones.map((m) => {
-      if (m.paymentState === 'held') {
-        return {
-          ...m,
-          paymentState: clientRefundAmount > 0 && talentReleaseGrossAmount === 0 ? 'refunded' : 'released',
-          disputeStatus: 'resolved_released',
-          status: 'cancelled',
-          updatedAt: now,
-        };
-      }
-      return m;
-    });
-
-    // Update disputes
-    const updatedDisputes = (currentContract.disputes || []).map((d) => {
-      if (d.status === 'open' || d.status === 'under_admin_review') {
-        return {
-          ...d,
-          status: 'resolved_admin_arbitration' as const,
-          adminArbitration: verdict,
-          resolvedAt: now,
-          updatedAt: now,
-        };
-      }
-      return d;
-    });
-
-    const updatedContract: GigLinkContract = {
-      ...currentContract,
-      status: 'cancelled',
-      disputeStatus: 'resolved_admin_arbitration',
-      disputes: updatedDisputes,
-      milestones: updatedMilestones,
-      cancelledAt: now,
-      updatedAt: now,
-    };
-
-    // Distributed atomic transaction sync
-    try {
-      await runTransaction(db, async (txn) => {
-        const contractRef = doc(db, 'contracts', updatedContract.id);
-        txn.set(contractRef, updatedContract, { merge: true });
-        for (const rec of ledgerRecords) {
-          const ledgerRef = doc(db, 'financialLedger', rec.id);
-          txn.set(ledgerRef, rec);
-        }
-      });
-    } catch (txnErr) {
-      console.warn('[DisputeService] Firestore transaction sync notice (persisting to store):', txnErr);
-    }
-
-    await persistContract(updatedContract);
-
-    return { contract: updatedContract, verdict, ledgerRecords };
+    // Defensive fail-closed guard. This must remain even if the validation
+    // helper is changed: no ledger or contract mutation without provider proof.
+    throw new Error(
+      'Admin arbitration settlement is unavailable until provider-confirmed refund and payout orchestration is enabled. No funds have been moved.'
+    );
   });
 }
 
