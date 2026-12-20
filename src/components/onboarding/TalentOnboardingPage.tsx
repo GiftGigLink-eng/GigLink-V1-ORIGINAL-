@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { User, Sparkles, Briefcase, FileText, Globe, Github, Linkedin, Twitter, ArrowRight } from 'lucide-react';
 import { useAuth, getAuthErrorMessage } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { StructuredLocation, ROLE_DEFINITIONS } from '../../types';
+import { StructuredLocation, ROLE_DEFINITIONS, PartnerServiceOffering } from '../../types';
 import { BackNavButton } from '../layout/BackNavButton';
 import { HierarchicalLocationSelector } from '../common/HierarchicalLocationSelector';
 import { SearchableSkillSelector } from '../common/SearchableSkillSelector';
@@ -18,6 +18,9 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
   const [bio, setBio] = useState('');
   const [structuredLocation, setStructuredLocation] = useState<StructuredLocation | null>(null);
   const [skills, setSkills] = useState<string[]>([]);
+  const [serviceTitle, setServiceTitle] = useState('');
+  const [serviceDescription, setServiceDescription] = useState('');
+  const [serviceCategory, setServiceCategory] = useState('Web Development');
   const [portfolioProofTitle, setPortfolioProofTitle] = useState('');
   const [portfolioProofUrl, setPortfolioProofUrl] = useState('');
   const [portfolioProofDesc, setPortfolioProofDesc] = useState('');
@@ -60,6 +63,10 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
       setErrorMessage('Please select at least one core skill from the catalogue.');
       return;
     }
+    if (persona === 'partner' && (!serviceTitle.trim() || !serviceDescription.trim())) {
+      setErrorMessage('Please add a service title and description for your Partner profile.');
+      return;
+    }
 
     setErrorMessage(null);
     setIsSubmitting(true);
@@ -73,6 +80,16 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
         location: structuredLocation.formattedAddress,
         structuredLocation,
         skills,
+        partnerServices: persona === 'partner'
+          ? [{
+              id: `partner_service_${Date.now()}`,
+              title: serviceTitle.trim(),
+              description: serviceDescription.trim(),
+              category: serviceCategory,
+              skillsOffered: skills,
+              isActive: true,
+            } satisfies PartnerServiceOffering]
+          : undefined,
         portfolioUrl: portfolioUrl.trim() || undefined,
         githubUrl: githubUrl.trim() || undefined,
         linkedinUrl: linkedinUrl.trim() || undefined,
@@ -124,7 +141,7 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
             <Sparkles className="h-3.5 w-3.5" />
-            Step 2 of 2: Individual Professional Profile
+            {persona === 'partner' ? 'Step 2 of 2: Individual Partner Profile' : 'Step 2 of 2: Individual Learner Profile'}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {persona === 'partner' ? 'Setup Your Partner Profile' : 'Setup Your Learner Profile'}
@@ -230,6 +247,63 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
                 error={errorMessage && skills.length === 0 ? errorMessage : null}
               />
             </div>
+
+            {persona === 'partner' && (
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-700/80 space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>Your First Service Offering</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Describe one service clients can discover. You can add more offerings later.
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Service Title <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required={persona === 'partner'}
+                    maxLength={120}
+                    value={serviceTitle}
+                    onChange={(e) => setServiceTitle(e.target.value)}
+                    placeholder="e.g. Responsive business website development"
+                    className="block w-full px-4 py-3 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-600 rounded-xl text-sm min-h-[44px]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Service Category
+                  </label>
+                  <select
+                    value={serviceCategory}
+                    onChange={(e) => setServiceCategory(e.target.value)}
+                    className="block w-full px-4 py-3 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-600 rounded-xl text-sm min-h-[44px]"
+                  >
+                    {['Web Development', 'Mobile Development', 'UI/UX & Branding', 'Backend & APIs', 'Data & AI', 'Technical Writing', 'Other'].map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Service Description <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    required={persona === 'partner'}
+                    rows={4}
+                    maxLength={1200}
+                    value={serviceDescription}
+                    onChange={(e) => setServiceDescription(e.target.value)}
+                    placeholder="Explain what you deliver, who the service helps, and what a client can expect."
+                    className="block w-full p-4 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-600 rounded-xl text-sm resize-none"
+                  />
+                  <div className="text-xs text-slate-400 text-right">{serviceDescription.length}/1200</div>
+                </div>
+              </div>
+            )}
 
             {/* Portfolio / Project Proof (Optional Initial Proof) */}
             <div className="pt-4 border-t border-slate-200 dark:border-slate-700/80 space-y-4">
@@ -417,7 +491,7 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
                 <span>Initializing Trust Passport...</span>
               ) : (
                 <>
-                  <span>Complete Talent Profile</span>
+                  <span>{persona === 'partner' ? 'Complete Partner Profile' : 'Complete Learner Profile'}</span>
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
