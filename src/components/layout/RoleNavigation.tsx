@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { resolvePrimaryPersona } from '../../types';
 import {
   LayoutDashboard,
   Shield,
@@ -28,7 +29,8 @@ interface NavItemConfig {
 }
 
 export const RoleNavigation: React.FC = () => {
-  const { user, activeRole, activePersona } = useAuth();
+  const { user, activeRole, activePersona, profile } = useAuth();
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, activePersona);
 
   // Public nav items for unauthenticated guests
   const publicNavItems: NavItemConfig[] = [
@@ -225,9 +227,9 @@ export const RoleNavigation: React.FC = () => {
   const getActiveNavItems = (): NavItemConfig[] => {
     if (!user) return publicNavItems;
     if (activeRole === 'admin') return adminNavItems;
-    if (activePersona === 'client' || activePersona === 'creator') return creatorNavItems;
-    if (activePersona === 'organization_admin' || activeRole === 'enterprise') return enterpriseNavItems;
-    if (activePersona === 'partner') return partnerNavItems;
+    if (primaryPersona === 'client' || primaryPersona === 'creator') return creatorNavItems;
+    if (primaryPersona === 'organization_admin' || activeRole === 'enterprise') return enterpriseNavItems;
+    if (primaryPersona === 'partner') return partnerNavItems;
     return talentNavItems;
   };
 
