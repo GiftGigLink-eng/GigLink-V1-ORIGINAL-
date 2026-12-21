@@ -89,6 +89,16 @@ export function mapPersonaToRole(persona?: string | null): GigLinkRole {
   return 'talent';
 }
 
+/** Returns only the workspace role granted by the immutable primary identity. */
+export function getCanonicalAllowedRoles(
+  persona?: UserPersona | string | null,
+  hasPlatformAdminClaim = false
+): GigLinkRole[] {
+  const roles: GigLinkRole[] = [mapPersonaToRole(persona)];
+  if (hasPlatformAdminClaim && !roles.includes('admin')) roles.push('admin');
+  return roles;
+}
+
 export function mapRoleToPersona(role: GigLinkRole): UserPersona {
   switch (role) {
     case 'admin':
