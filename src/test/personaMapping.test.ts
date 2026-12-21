@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapPersonaToRole, normalizeCanonicalPersona, resolvePrimaryPersona } from '../types';
+import { getCanonicalAllowedRoles, mapPersonaToRole, normalizeCanonicalPersona, resolvePrimaryPersona } from '../types';
 
 describe('canonical persona routing', () => {
   it.each([
@@ -20,6 +20,20 @@ describe('canonical persona routing', () => {
     ['admin', 'organization_admin'],
   ] as const)('normalizes %s to %s', (input, expected) => {
     expect(normalizeCanonicalPersona(input)).toBe(expected);
+  });
+
+  it.each([
+    ['learner', ['talent']],
+    ['partner', ['talent']],
+    ['client', ['creator']],
+    ['organization_admin', ['enterprise']],
+  ] as const)('grants only the workspace role for %s', (persona, roles) => {
+    expect(getCanonicalAllowedRoles(persona)).toEqual(roles);
+  });
+
+  it('adds platform administration only when a verified claim is supplied', () => {
+    expect(getCanonicalAllowedRoles('learner', true)).toEqual(['talent', 'admin']);
+    expect(getCanonicalAllowedRoles('organization_admin', false)).toEqual(['enterprise']);
   });
 
   it('prefers immutable primary identity over active persona', () => {
