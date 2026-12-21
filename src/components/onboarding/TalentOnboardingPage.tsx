@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { User, Sparkles, Briefcase, FileText, Globe, Github, Linkedin, Twitter, ArrowRight } from 'lucide-react';
 import { useAuth, getAuthErrorMessage } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { StructuredLocation, ROLE_DEFINITIONS, PartnerServiceOffering, mapPersonaToRole } from '../../types';
+import { StructuredLocation, PartnerServiceOffering, getPrimaryPersonaHomeRoute } from '../../types';
 import { BackNavButton } from '../layout/BackNavButton';
 import { HierarchicalLocationSelector } from '../common/HierarchicalLocationSelector';
 import { SearchableSkillSelector } from '../common/SearchableSkillSelector';
@@ -35,7 +35,7 @@ export const TalentOnboardingPage: React.FC<{ persona?: 'learner' | 'partner' }>
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const homeRoute = ROLE_DEFINITIONS[mapPersonaToRole(persona)]?.homeRoute || '/talent/dashboard';
+  const homeRoute = getPrimaryPersonaHomeRoute(persona);
 
   if (profile && profile.onboardingCompleted === true) {
     return <Navigate to={homeRoute} replace />;
