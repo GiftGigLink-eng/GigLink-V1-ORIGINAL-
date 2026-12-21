@@ -85,7 +85,7 @@ export const MobileRoleNav: React.FC<MobileRoleNavProps> = ({ onOpenDrawer }) =>
   const renderPartnerDock = () => (
     <>
       <NavLink
-        to="/talent/dashboard"
+        to="/partner/dashboard"
         id="mobile-partner-dashboard"
         className={({ isActive }) =>
           `flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium min-h-[48px] ${
