@@ -227,7 +227,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           {/* Partner Links */}
           {user && activePersona === 'partner' && (
             <>
-              <NavLink to="/talent/dashboard" onClick={onClose} className={({ isActive }) =>
+              <NavLink to="/partner/dashboard" onClick={onClose} className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
                   isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`
