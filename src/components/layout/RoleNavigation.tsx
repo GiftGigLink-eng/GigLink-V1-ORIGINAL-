@@ -89,7 +89,7 @@ export const RoleNavigation: React.FC = () => {
   // Partner navigation uses existing verified talent workflows with service-provider language.
   const partnerNavItems: NavItemConfig[] = [
     {
-      to: '/talent/dashboard',
+      to: '/partner/dashboard',
       label: 'Partner Dashboard',
       id: 'nav-partner-dashboard',
       icon: <LayoutDashboard className="w-3.5 h-3.5 text-emerald-500" />,
