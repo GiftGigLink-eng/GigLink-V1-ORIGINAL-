@@ -3,7 +3,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingOverlay } from '../common/LoadingOverlay';
 import { ProfileRecoveryScreen } from '../common/ProfileRecoveryScreen';
-import { GigLinkRole } from '../../types';
+import { GigLinkRole, UserPersona, getPrimaryPersonaHomeRoute, mapPersonaToRole, resolvePrimaryPersona } from '../../types';
 import {
   getPostSignInRedirect,
   getAuthenticatedGuardRedirect,
@@ -136,3 +136,20 @@ export const RoleGuardedRoute: React.FC<RoleGuardedRouteProps> = ({ children, al
 };
 
 
+
+interface PersonaGuardedRouteProps extends RouteProps {
+  allowedPersonas: UserPersona[];
+}
+
+export const PersonaGuardedRoute: React.FC<PersonaGuardedRouteProps> = ({ children, allowedPersonas }) => {
+  const { profile, activePersona } = useAuth();
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, activePersona);
+
+  return (
+    <RoleGuardedRoute allowedRoles={[mapPersonaToRole(primaryPersona)]}>
+      {allowedPersonas.includes(primaryPersona)
+        ? children
+        : <Navigate to={getPrimaryPersonaHomeRoute(primaryPersona)} replace />}
+    </RoleGuardedRoute>
+  );
+};
