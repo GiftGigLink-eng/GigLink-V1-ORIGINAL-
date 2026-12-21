@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { resolvePrimaryPersona } from '../../types';
 import {
   LayoutDashboard,
   Shield,
@@ -22,7 +23,8 @@ interface MobileRoleNavProps {
 }
 
 export const MobileRoleNav: React.FC<MobileRoleNavProps> = ({ onOpenDrawer }) => {
-  const { user, activeRole, activePersona } = useAuth();
+  const { user, activeRole, activePersona, profile } = useAuth();
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, activePersona);
 
   if (!user) return null;
 
@@ -311,11 +313,11 @@ export const MobileRoleNav: React.FC<MobileRoleNavProps> = ({ onOpenDrawer }) =>
       <div className="grid grid-cols-5 h-14 max-w-lg mx-auto px-2">
         {activeRole === 'admin'
           ? renderAdminDock()
-          : activePersona === 'client' || activePersona === 'creator'
+          : primaryPersona === 'client' || primaryPersona === 'creator'
             ? renderCreatorDock()
-            : activePersona === 'organization_admin' || activeRole === 'enterprise'
+            : primaryPersona === 'organization_admin' || activeRole === 'enterprise'
               ? renderEnterpriseDock()
-              : activePersona === 'partner'
+              : primaryPersona === 'partner'
                 ? renderPartnerDock()
                 : renderTalentDock()}
 
