@@ -120,7 +120,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
                 <Building2 className="w-3.5 h-3.5 text-purple-300" />
                 <span>Organization Admin Workspace</span>
               </span>
-              <span className="px-3 py-1 rounded-full text-xs font-bold ${organization?.verifiedStatus === true ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/20 text-amber-200 border-amber-400/30'} border flex items-center gap-1">
+              <span className={`px-3 py-1 rounded-full text-xs font-bold ${organization?.verifiedStatus === true ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/20 text-amber-200 border-amber-400/30'} border flex items-center gap-1`}>
                 <ShieldCheck className="w-3 h-3" />
                 <span>{verificationLabel}</span>
               </span>
