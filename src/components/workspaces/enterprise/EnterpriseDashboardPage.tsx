@@ -120,7 +120,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
                 <Building2 className="w-3.5 h-3.5 text-purple-300" />
                 <span>Organization Admin Workspace</span>
               </span>
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
+              <span className="px-3 py-1 rounded-full text-xs font-bold ${organization?.verifiedStatus === true ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-amber-500/20 text-amber-200 border-amber-400/30'} border flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
                 <span>{verificationLabel}</span>
               </span>
@@ -157,7 +157,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Team Seats</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Team Members</span>
             <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400">
               <Users className="w-4 h-4" />
             </div>
@@ -183,7 +183,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400" >Organization Type</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Organization Type</span>
             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400">
               <Shield className="w-4 h-4" />
             </div>
@@ -238,7 +238,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
           </div>
           <div className="mt-3">
             <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">Talent Bench</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">High-trust vetted creators</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Professional profiles</div>
           </div>
         </Link>
 
