@@ -97,7 +97,7 @@ export const EnterpriseOnboardingPage: React.FC = () => {
         adminTitle: adminTitle.trim() || undefined,
       });
 
-      addToast('Enterprise organization profile initialized! Welcome to Org Console.', 'success');
+      addToast('Organization profile submitted! Welcome to your Organization Admin workspace.', 'success');
       navigate(homeRoute, { replace: true });
     } catch (err: any) {
       const msg = getAuthErrorMessage(err);
@@ -112,19 +112,19 @@ export const EnterpriseOnboardingPage: React.FC = () => {
     <div className="min-h-[calc(100vh-12rem)] py-4 sm:py-8 px-2 sm:px-4">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
-          <BackNavButton fallbackPath="/onboarding" label="Back to Lens Selection" />
+          <BackNavButton fallbackPath="/onboarding" label="Back to organization type" />
         </div>
 
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300">
             <Sparkles className="h-3.5 w-3.5" />
-            Step 2 of 2: Enterprise / Organization Profile
+            Step 2 of 2: Organization Profile
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Setup Your Company / Organization Profile
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-            Configure your enterprise workspace for multi-seat hiring, organizational KYB verification, and aggregate talent management.
+            Set up your organization's profile, team, and hiring needs. Organization verification is reviewed separately after submission.
           </p>
         </div>
 
@@ -297,7 +297,7 @@ export const EnterpriseOnboardingPage: React.FC = () => {
               className="w-full mt-8 py-3.5 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 min-h-[44px]"
             >
               {isSubmitting ? (
-                <span>Initializing Enterprise Workspace...</span>
+                <span>Initializing Organization Workspace...</span>
               ) : (
                 <>
                   <span>Complete Organization Profile</span>
