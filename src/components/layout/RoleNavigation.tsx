@@ -1,7 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GigLinkRole, GIGLINK_ROLES } from '../../types';
 import {
   LayoutDashboard,
   Shield,
@@ -84,6 +83,40 @@ export const RoleNavigation: React.FC = () => {
       label: 'Verifiable Transcript',
       id: 'nav-talent-credentials',
       icon: <Award className="w-3.5 h-3.5 text-indigo-500" />,
+    },
+  ];
+
+  // Partner navigation uses existing verified talent workflows with service-provider language.
+  const partnerNavItems: NavItemConfig[] = [
+    {
+      to: '/talent/dashboard',
+      label: 'Partner Dashboard',
+      id: 'nav-partner-dashboard',
+      icon: <LayoutDashboard className="w-3.5 h-3.5 text-emerald-500" />,
+    },
+    {
+      to: '/talent/passport',
+      label: 'Profile & Services',
+      id: 'nav-partner-profile-services',
+      icon: <Shield className="w-3.5 h-3.5 text-emerald-500" />,
+    },
+    {
+      to: '/talent/opportunities',
+      label: 'Find Opportunities',
+      id: 'nav-partner-opportunities',
+      icon: <Briefcase className="w-3.5 h-3.5 text-emerald-500" />,
+    },
+    {
+      to: '/talent/applications',
+      label: 'My Proposals',
+      id: 'nav-partner-proposals',
+      icon: <FileCheck className="w-3.5 h-3.5 text-emerald-500" />,
+    },
+    {
+      to: '/talent/milestones',
+      label: 'Active Engagements',
+      id: 'nav-partner-engagements',
+      icon: <Flag className="w-3.5 h-3.5 text-emerald-500" />,
     },
   ];
 
@@ -191,22 +224,11 @@ export const RoleNavigation: React.FC = () => {
 
   const getActiveNavItems = (): NavItemConfig[] => {
     if (!user) return publicNavItems;
-    if (
-      activeRole === 'creator' ||
-      (activePersona as string) === 'client' ||
-      (activePersona as string) === 'creator'
-    ) {
-      return creatorNavItems;
-    }
-    switch (activeRole) {
-      case 'enterprise':
-        return enterpriseNavItems;
-      case 'admin':
-        return adminNavItems;
-      case 'talent':
-      default:
-        return talentNavItems;
-    }
+    if (activeRole === 'admin') return adminNavItems;
+    if (activePersona === 'client' || activePersona === 'creator') return creatorNavItems;
+    if (activePersona === 'organization_admin' || activeRole === 'enterprise') return enterpriseNavItems;
+    if (activePersona === 'partner') return partnerNavItems;
+    return talentNavItems;
   };
 
   const navItems = getActiveNavItems();
