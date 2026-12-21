@@ -38,6 +38,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
     : organization
       ? 'Verification Pending'
       : 'Verification status unavailable';
+  const canPostOrganizationOpportunities = organization?.verifiedStatus === true;
   const organizationTypeLabel = organization?.type === 'institution'
     ? 'Educational institution'
     : organization?.type === 'company'
@@ -143,11 +144,12 @@ export const EnterpriseDashboardPage: React.FC = () => {
               <span>Team Members</span>
             </button>
             <button
-              onClick={() => navigate('/opportunities/create')}
+              onClick={() => navigate(canPostOrganizationOpportunities ? '/opportunities/create' : '/enterprise/compliance')}
               className="px-4 py-2.5 rounded-2xl bg-purple-500 hover:bg-purple-600 text-white font-bold text-xs transition-colors shadow-md flex items-center gap-1.5"
+              title={canPostOrganizationOpportunities ? 'Create an organization opportunity' : 'Complete organization verification before posting'}
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Post Opportunity</span>
+              <span>{canPostOrganizationOpportunities ? 'Post Opportunity' : 'Complete Verification'}</span>
             </button>
           </div>
         </div>
@@ -306,10 +308,11 @@ export const EnterpriseDashboardPage: React.FC = () => {
                 No organization postings found yet. Create your first opportunity when you're ready.
               </p>
               <button
-                onClick={() => navigate('/opportunities/create')}
+                onClick={() => navigate(canPostOrganizationOpportunities ? '/opportunities/create' : '/enterprise/compliance')}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors"
+                title={canPostOrganizationOpportunities ? 'Create an organization opportunity' : 'Complete organization verification before posting'}
               >
-                + Post Opportunity
+                + {canPostOrganizationOpportunities ? 'Post Opportunity' : 'Complete Verification'}
               </button>
             </div>
           ) : (
