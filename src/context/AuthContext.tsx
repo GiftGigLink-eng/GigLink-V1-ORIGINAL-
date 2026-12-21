@@ -24,6 +24,7 @@ import {
   UserPersona,
   GigLinkRole,
   mapPersonaToRole,
+  getCanonicalAllowedRoles,
   mapRoleToPersona,
   normalizeCanonicalPersona,
   resolvePrimaryPersona,
