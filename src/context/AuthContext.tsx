@@ -233,34 +233,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ? getUnifiedProfileData(profile, passport, user.emailVerified)
     : null;
 
-  // Canonical platform roles for normal users: talent (learner/partner), creator (client), enterprise (organization_admin)
-  const canonicalDefaults: GigLinkRole[] = ['talent', 'creator', 'enterprise'];
-  const rawAllowed: string[] = (profile?.allowedRoles as string[]) || canonicalDefaults;
-  // Strictly filter 'admin': only permitted if verified token claims explicitly grant it
-  const filteredAllowed = rawAllowed.filter((r) => r !== 'admin' || isTokenAdmin);
+  // A completed account receives only the workspace role derived from its immutable primary identity.
+  // Platform administration is an additional capability granted only by a verified Firebase custom claim.
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona);
+  const allowedRoles: GigLinkRole[] = getCanonicalAllowedRoles(primaryPersona, isTokenAdmin);
 
-  const allowedRoles: GigLinkRole[] = Array.from(
-    new Set(
-      filteredAllowed.map((r) => (r === 'client' ? 'creator' : (r as GigLinkRole)))
-    )
-  );
-  if (
-    (profile?.activePersona === 'client' || profile?.availablePersonas?.includes('client')) &&
-    !allowedRoles.includes('creator')
-  ) {
-    allowedRoles.push('creator');
-  }
-  if (isTokenAdmin && !allowedRoles.includes('admin')) {
-    allowedRoles.push('admin');
-  }
-
-  // Never trust a profile-stored admin role; only a verified Firebase custom claim can activate it.
   useEffect(() => {
     if (!profile) return;
-    const rawRole = (profile.activeRole as string) === 'client' ? 'creator' : profile.activeRole;
-    const personaFallback = mapPersonaToRole(resolvePrimaryPersona(profile.primaryPersona, profile.activePersona));
-    const resolvedRole: GigLinkRole =
-      rawRole === 'admin' && !isTokenAdmin ? personaFallback : (rawRole as GigLinkRole) || personaFallback;
+    const identityRole = mapPersonaToRole(resolvePrimaryPersona(profile.primaryPersona, profile.activePersona));
+    const storedRole = profile.activeRole as string | undefined;
+    const resolvedRole: GigLinkRole = isTokenAdmin && storedRole === 'admin' ? 'admin' : identityRole;
     setActiveRole(resolvedRole);
   }, [profile, isTokenAdmin]);
 
