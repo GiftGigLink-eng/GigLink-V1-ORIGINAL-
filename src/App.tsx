@@ -10,7 +10,7 @@ import { InfoPages } from './components/public/InfoPages';
 import { NotFoundPage } from './components/common/NotFoundPage';
 
 // Auth Components & Guards
-import { GuestRoute, AuthenticatedRoute, RoleGuardedRoute } from './components/auth/ProtectedRoute';
+import { GuestRoute, AuthenticatedRoute, RoleGuardedRoute, PersonaGuardedRoute } from './components/auth/ProtectedRoute';
 import { SignInPage } from './components/auth/SignInPage';
 import { SignUpPage } from './components/auth/SignUpPage';
 import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage';
@@ -29,6 +29,7 @@ import { InstitutionOnboardingPage } from './components/onboarding/InstitutionOn
 
 // Role Workspace Components (Phase 6.5)
 import { TalentDashboardPage } from './components/workspaces/talent/TalentDashboardPage';
+import { PartnerDashboardPage } from './components/workspaces/partner/PartnerDashboardPage';
 import { CreatorDashboardPage } from './components/workspaces/creator/CreatorDashboardPage';
 import { EnterpriseDashboardPage } from './components/workspaces/enterprise/EnterpriseDashboardPage';
 import { EnterpriseTeamPage } from './components/workspaces/enterprise/EnterpriseTeamPage';
@@ -90,9 +91,17 @@ export default function App() {
                 <Route
                   path="/talent/dashboard"
                   element={
-                    <RoleGuardedRoute allowedRoles={['talent']}>
+                    <PersonaGuardedRoute allowedPersonas={['learner']}>
                       <TalentDashboardPage />
-                    </RoleGuardedRoute>
+                    </PersonaGuardedRoute>
+                  }
+                />
+                <Route
+                  path="/partner/dashboard"
+                  element={
+                    <PersonaGuardedRoute allowedPersonas={['partner']}>
+                      <PartnerDashboardPage />
+                    </PersonaGuardedRoute>
                   }
                 />
                 <Route
