@@ -31,12 +31,13 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   const currentRoleDef = GIGLINK_ROLES[activeRole] || GIGLINK_ROLES.talent;
   const brandTargetRoute = user ? currentRoleDef.homeRoute : '/';
   const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona);
-  const primaryPersonaLabel: Record<string, string> = {
+  const personaLabels: Record<string, string> = {
     learner: 'Learner',
     partner: 'Partner',
     client: 'Client',
     organization_admin: 'Organization Admin',
-  }[primaryPersona] || 'Learner';
+  };
+  const primaryPersonaLabel = personaLabels[primaryPersona] || 'Learner';
 
   return (
     <header
