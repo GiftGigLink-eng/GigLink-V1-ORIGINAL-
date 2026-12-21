@@ -58,9 +58,9 @@ export const OrganizationOnboardingPage: React.FC = () => {
                 <GraduationCap className="h-7 w-7" />
               </div>
               <div className="space-y-2">
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Educational Institution or Verifier</h2>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">Educational Institution</h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                  Set up a university, training provider, accreditation body, or institution that issues or verifies credentials.
+                  Set up a school, university, or training provider to manage its organization profile and eligible credential workflows. Verification and permissions are handled separately.
                 </p>
               </div>
             </div>
