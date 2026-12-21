@@ -1,7 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GigLinkRole, GIGLINK_ROLES } from '../../types';
+import { GIGLINK_ROLES, resolvePrimaryPersona } from '../../types';
 import { NotificationDropdown } from '../common/NotificationDropdown';
 import {
   X,
@@ -9,7 +9,6 @@ import {
   GraduationCap,
   LogOut,
   LogIn,
-  ChevronRight,
   Briefcase,
   Building2,
   Lock,
@@ -33,41 +32,31 @@ interface MobileNavDrawerProps {
 }
 
 export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClose }) => {
-  const { user, profile, activeRole, activePersona, allowedRoles, switchRole, signOut } = useAuth();
-  const navigate = useNavigate();
+  const { user, profile, activeRole, activePersona, signOut } = useAuth();
 
   if (!isOpen) return null;
 
   const currentRoleDef = GIGLINK_ROLES[activeRole] || GIGLINK_ROLES.talent;
-
-  const getRoleIcon = (roleKey: GigLinkRole) => {
-    switch (roleKey) {
-      case 'talent':
-        return <GraduationCap className="w-4 h-4 text-indigo-500" />;
-      case 'creator':
-        return <Briefcase className="w-4 h-4 text-sky-500" />;
-      case 'enterprise':
-        return <Building2 className="w-4 h-4 text-purple-500" />;
-      case 'admin':
-        return <ShieldCheck className="w-4 h-4 text-amber-500" />;
-      default:
-        return <Shield className="w-4 h-4 text-slate-500" />;
-    }
+  const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, activePersona);
+  const personaLabels: Record<string, string> = {
+    learner: 'Learner',
+    partner: 'Partner',
+    client: 'Client',
+    organization_admin: 'Organization Admin',
   };
+  const primaryPersonaLabel = personaLabels[primaryPersona] || 'Learner';
 
-  const handleRoleSelect = async (roleKey: GigLinkRole) => {
-    if (roleKey === activeRole) {
-      onClose();
-      return;
-    }
-    try {
-      await switchRole(roleKey);
-      setTimeout(() => {
-        onClose();
-        navigate(GIGLINK_ROLES[roleKey].homeRoute);
-      }, 150);
-    } catch (err) {
-      console.error('Failed to switch active role from mobile drawer:', err);
+  const getPrimaryPersonaIcon = () => {
+    switch (primaryPersona) {
+      case 'partner':
+        return <Briefcase className="w-4 h-4 text-emerald-500" />;
+      case 'client':
+        return <User className="w-4 h-4 text-sky-500" />;
+      case 'organization_admin':
+        return <Building2 className="w-4 h-4 text-purple-500" />;
+      case 'learner':
+      default:
+        return <GraduationCap className="w-4 h-4 text-indigo-500" />;
     }
   };
 
@@ -86,7 +75,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
             </div>
             <div>
               <span className="font-bold text-base text-slate-900 dark:text-white tracking-tight">GigLink</span>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">{currentRoleDef.badge}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">{`${primaryPersonaLabel} Workspace`}</p>
             </div>
           </div>
           <button
@@ -114,14 +103,14 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
                 </div>
               </div>
 
-              {/* Active Role Context Badge */}
+              {/* Immutable Primary Identity Badge */}
               <div className={`p-2.5 rounded-xl border ${currentRoleDef.bgColor} ${currentRoleDef.borderColor} text-xs`}>
                 <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-1">
-                  Active Workspace
+                  Primary Account Identity
                 </div>
                 <div className={`flex items-center gap-2 font-bold ${currentRoleDef.textColor}`}>
-                  {getRoleIcon(activeRole)}
-                  <span>{currentRoleDef.label}</span>
+                  {getPrimaryPersonaIcon()}
+                  <span>{primaryPersonaLabel}</span>
                 </div>
               </div>
 
@@ -151,54 +140,14 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           )}
         </div>
 
-        {/* Role Switcher Section */}
-        {user && (
-          <div className="p-4 border-b border-slate-200 dark:border-slate-800 space-y-2">
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1">
-              Switch Workspace Role
-            </p>
-            <div className="grid grid-cols-1 gap-1.5">
-              {(Object.keys(GIGLINK_ROLES) as GigLinkRole[]).map((roleKey) => {
-                const def = GIGLINK_ROLES[roleKey];
-                const isSelected = activeRole === roleKey;
-                const isAllowed = allowedRoles.includes(roleKey);
-
-                return (
-                  <button
-                    key={roleKey}
-                    onClick={() => handleRoleSelect(roleKey)}
-                    disabled={!isAllowed}
-                    className={`w-full text-left p-2.5 rounded-xl text-xs transition-colors flex items-center justify-between min-h-[44px] ${
-                      isSelected
-                        ? `${def.bgColor} ${def.textColor} font-bold border ${def.borderColor}`
-                        : isAllowed
-                        ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        : 'opacity-40 cursor-not-allowed text-slate-400'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      {getRoleIcon(roleKey)}
-                      <div>
-                        <div>{def.label}</div>
-                        <div className="text-[10px] text-slate-400 font-normal">{def.shortLabel}</div>
-                      </div>
-                    </div>
-                    {isSelected && <ChevronRight className="w-4 h-4 text-indigo-500" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Role-Specific Navigation Links */}
         <div className="p-4 flex-1 space-y-1">
           <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-1 mb-2">
-            {user ? `${(activeRole === 'creator' || (activePersona as string) === 'client' || (activePersona as string) === 'creator') ? 'Client' : currentRoleDef.shortLabel} Navigation` : 'Navigation'}
+            {user ? `${primaryPersonaLabel} Navigation` : 'Navigation'}
           </p>
 
           {/* Talent Links */}
-          {user && activeRole === 'talent' && (activePersona as string) !== 'client' && (activePersona as string) !== 'creator' && (
+          {user && (activePersona === 'learner' || activePersona === 'talent') && (
             <>
               <NavLink
                 to="/talent/dashboard"
@@ -275,6 +224,52 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
             </>
           )}
 
+          {/* Partner Links */}
+          {user && activePersona === 'partner' && (
+            <>
+              <NavLink to="/talent/dashboard" onClick={onClose} className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
+                  isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }>
+                <LayoutDashboard className="w-4 h-4 text-emerald-500" />
+                <span>Partner Dashboard</span>
+              </NavLink>
+              <NavLink to="/talent/passport" onClick={onClose} className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
+                  isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }>
+                <Shield className="w-4 h-4 text-emerald-500" />
+                <span>Profile & Services</span>
+              </NavLink>
+              <NavLink to="/talent/opportunities" onClick={onClose} className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
+                  isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }>
+                <Briefcase className="w-4 h-4 text-emerald-500" />
+                <span>Find Opportunities</span>
+              </NavLink>
+              <NavLink to="/talent/applications" onClick={onClose} className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
+                  isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }>
+                <FileCheck className="w-4 h-4 text-emerald-500" />
+                <span>My Proposals</span>
+              </NavLink>
+              <NavLink to="/talent/milestones" onClick={onClose} className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
+                  isActive ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }>
+                <Flag className="w-4 h-4 text-emerald-500" />
+                <span>Active Engagements</span>
+              </NavLink>
+            </>
+          )}
+
           {/* Client / Creator Links */}
           {user && (activeRole === 'creator' || (activePersona as string) === 'client' || (activePersona as string) === 'creator') && (
             <>
@@ -330,7 +325,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           )}
 
           {/* Enterprise Links */}
-          {user && activeRole === 'enterprise' && (
+          {user && (activePersona === 'organization_admin' || activeRole === 'enterprise') && (
             <>
               <NavLink
                 to="/enterprise/dashboard"
