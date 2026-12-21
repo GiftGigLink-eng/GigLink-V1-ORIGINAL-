@@ -101,19 +101,19 @@ export const InstitutionOnboardingPage: React.FC = () => {
     <div className="min-h-[calc(100vh-12rem)] py-4 sm:py-8 px-2 sm:px-4">
       <div className="max-w-3xl mx-auto space-y-8">
         <div>
-          <BackNavButton fallbackPath="/onboarding" label="Back to Lens Selection" />
+          <BackNavButton fallbackPath="/onboarding" label="Back to organization type" />
         </div>
 
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300">
             <Sparkles className="h-3.5 w-3.5" />
-            Step 2 of 2: Institution & Verifier Profile
+            Step 2 of 2: Educational Institution Profile
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Setup Your Institution Profile
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-            Establish your verifiable institutional identity for issuing certificates, conducting KYC audits, and protocol verifications.
+            Create your institution's profile and describe its programs, accreditation, and credentials. Institutional verification is reviewed separately; credential permissions are enabled only after approval.
           </p>
         </div>
 
@@ -129,7 +129,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
             {/* Institution Name */}
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Institution / Verifier Name <span className="text-rose-500">*</span>
+                Institution Name <span className="text-rose-500">*</span>
               </label>
               <div className="relative rounded-xl shadow-sm">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -150,7 +150,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
             {/* Institution Type */}
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Institution Classification / Entity Type <span className="text-rose-500">*</span>
+                Institution Type <span className="text-rose-500">*</span>
               </label>
               <select
                 value={institutionType}
@@ -233,10 +233,10 @@ export const InstitutionOnboardingPage: React.FC = () => {
             {/* Issued Credential Types */}
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Issued Credential & Verification Formats
+                Credential Types Offered
               </label>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-2.5">
-                Select the types of certifications or credentials your institution issues on GigLink.
+                Select the types of credentials your institution currently offers or plans to offer. Issuing credentials on GigLink may require institutional approval.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {ISSUED_CREDENTIAL_TYPES.map((type) => {
@@ -260,7 +260,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Admin Verifier Title */}
+            {/* Institution Representative Title */}
             <div>
               <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                 Your Official Role / Title <span className="text-rose-500">*</span>
@@ -274,7 +274,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
                   required
                   value={adminOfficialRole}
                   onChange={(e) => setAdminOfficialRole(e.target.value)}
-                  placeholder="e.g. Dean of Credentials | Lead Verifier | Program Director"
+                  placeholder="e.g. Registrar | Dean of Credentials | Program Director"
                   className="block w-full pl-11 pr-4 py-3 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-purple-500 text-sm min-h-[44px]"
                 />
               </div>
@@ -286,7 +286,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
               className="w-full mt-8 py-3.5 px-6 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm shadow-lg shadow-purple-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 min-h-[44px]"
             >
               {isSubmitting ? (
-                <span>Initializing Institutional Verifier Hub...</span>
+                <span>Initializing Institution Workspace...</span>
               ) : (
                 <>
                   <span>Complete Institution Profile</span>
