@@ -8,7 +8,7 @@ import {
   shouldShowProfileRecovery,
 } from '../lib/authHydration';
 import { getAuthErrorMessage } from '../context/AuthContext';
-import { getRoleGuardedRedirect } from '../lib/authNavigationService';
+import { getLandingPageRedirect, getPostSignInRedirect, getRoleGuardedRedirect } from '../lib/authNavigationService';
 import {
   createDeduplicatedSyncRunner,
   resolveFirebaseApiKey,
@@ -16,6 +16,26 @@ import {
 } from '../lib/firebaseConfig';
 
 describe('Authentication profile hydration', () => {
+  it('sends a Partner to the dedicated Partner dashboard after sign-in', () => {
+    const user = { uid: firebaseUser.uid, email: firebaseUser.email, emailVerified: true };
+    const profile = buildDefaultProfile(firebaseUser);
+    profile.primaryPersona = 'partner';
+    profile.activePersona = 'partner';
+    profile.onboardingCompleted = true;
+    expect(getPostSignInRedirect(user, profile, 'talent')).toBe('/partner/dashboard');
+    expect(getLandingPageRedirect(user, profile, 'talent')).toBe('/partner/dashboard');
+  });
+
+  it('returns a Partner to the Partner dashboard when a Learner-only route is requested', () => {
+    const user = { uid: firebaseUser.uid, email: firebaseUser.email, emailVerified: true };
+    const profile = buildDefaultProfile(firebaseUser);
+    profile.primaryPersona = 'partner';
+    profile.activePersona = 'partner';
+    profile.onboardingCompleted = true;
+    expect(getRoleGuardedRedirect(user, profile, ['talent'], 'talent', ['creator'], '/creator/dashboard'))
+      .toBe('/partner/dashboard');
+  });
+
   it('does not redirect an unauthorized profile-stored admin role back to the admin route', () => {
     const user = { uid: firebaseUser.uid, email: firebaseUser.email, emailVerified: true };
     const profile = buildDefaultProfile(firebaseUser);
