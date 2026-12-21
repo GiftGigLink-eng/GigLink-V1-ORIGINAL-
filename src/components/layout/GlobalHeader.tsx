@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { GIGLINK_ROLES, resolvePrimaryPersona } from '../../types';
+import { GIGLINK_ROLES, getPrimaryPersonaHomeRoute, resolvePrimaryPersona } from '../../types';
 import { NotificationDropdown } from '../common/NotificationDropdown';
 import { PersonaSwitcher } from './PersonaSwitcher';
 import { RoleNavigation } from './RoleNavigation';
@@ -29,8 +29,10 @@ export const GlobalHeader: React.FC<GlobalHeaderProps> = ({
   const navigate = useNavigate();
 
   const currentRoleDef = GIGLINK_ROLES[activeRole] || GIGLINK_ROLES.talent;
-  const brandTargetRoute = user ? currentRoleDef.homeRoute : '/';
   const primaryPersona = resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona);
+  const brandTargetRoute = user
+    ? activeRole === 'admin' ? currentRoleDef.homeRoute : getPrimaryPersonaHomeRoute(primaryPersona)
+    : '/';
   const personaLabels: Record<string, string> = {
     learner: 'Learner',
     partner: 'Partner',
