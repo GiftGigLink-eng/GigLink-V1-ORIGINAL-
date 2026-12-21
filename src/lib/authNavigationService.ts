@@ -156,18 +156,8 @@ export function getRoleGuardedRedirect(
 
   // Role authorization check
   if (allowedRoles && allowedRoles.length > 0) {
-    const isAuthorized = allowedRoles.some((role) => {
-      if (userAllowedRoles.includes(role)) return true;
-      if (
-        role === 'creator' &&
-        (userAllowedRoles.includes('creator') ||
-          (profile?.activePersona as string) === 'client' ||
-          (profile?.availablePersonas as string[])?.includes('client'))
-      ) {
-        return true;
-      }
-      return false;
-    });
+    // Only the role list derived from the immutable primary identity (plus verified platform-admin claims) grants access.
+    const isAuthorized = allowedRoles.some((role) => userAllowedRoles.includes(role));
     if (!isAuthorized) {
       if (activeRole === 'admin' && userAllowedRoles.includes('admin')) return ROLE_DEFINITIONS.admin.homeRoute;
       return getPrimaryPersonaHomeRoute(resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona));
