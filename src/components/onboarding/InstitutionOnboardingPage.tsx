@@ -65,7 +65,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
       return;
     }
     if (!adminOfficialRole.trim()) {
-      setErrorMessage('Please enter your administrative or verifier title.');
+      setErrorMessage('Please enter your official role or title.');
       return;
     }
 
@@ -86,7 +86,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
         adminTitle: adminOfficialRole.trim(),
       });
 
-      addToast('Institution and Verification Hub profile initialized!', 'success');
+      addToast('Institution profile submitted! Verification and credential permissions are handled separately.', 'success');
       navigate(homeRoute, { replace: true });
     } catch (err: any) {
       const msg = getAuthErrorMessage(err);
@@ -176,7 +176,7 @@ export const InstitutionOnboardingPage: React.FC = () => {
                 maxLength={1000}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe your educational programs, accreditation standards, and institutional verification focus..."
+                placeholder="Describe your educational programs, accreditation, and credentials..."
                 className="block w-full p-4 text-slate-900 dark:text-white bg-slate-50 dark:bg-slate-900/80 border border-slate-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm transition-all resize-none"
               />
               <div className="flex justify-between items-center mt-1 text-xs text-slate-400">
