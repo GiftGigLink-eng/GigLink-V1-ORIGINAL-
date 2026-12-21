@@ -146,6 +146,21 @@ export function normalizeCanonicalPersona(
 export type OrganizationType = 'company' | 'institution';
 
 export type VerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
+/** Resolves the home screen for each canonical primary identity. */
+export function getPrimaryPersonaHomeRoute(persona?: UserPersona | string | null): string {
+  switch (normalizeCanonicalPersona(persona)) {
+    case 'partner':
+      return '/partner/dashboard';
+    case 'client':
+      return '/creator/dashboard';
+    case 'organization_admin':
+      return '/enterprise/dashboard';
+    case 'learner':
+    default:
+      return '/talent/dashboard';
+  }
+}
+
 /** Resolves the immutable account identity before any mutable display/workspace fallback. */
 export function resolvePrimaryPersona(
   primaryPersona?: UserPersona | null,
