@@ -9,7 +9,7 @@
  * 4. Redirect loops are mathematically impossible.
  */
 
-import { GigLinkRole, UserProfile, ROLE_DEFINITIONS } from '../types';
+import { GigLinkRole, UserProfile, ROLE_DEFINITIONS, getPrimaryPersonaHomeRoute, resolvePrimaryPersona } from '../types';
 
 export interface RouteUserSnapshot {
   uid?: string;
@@ -51,7 +51,9 @@ export function getPostSignInRedirect(
   }
 
   // 4. Default Authenticated Destination -> Active Role Workspace Dashboard
-  return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+  return activeRole === 'admin'
+    ? ROLE_DEFINITIONS.admin.homeRoute
+    : getPrimaryPersonaHomeRoute(resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona));
 }
 
 /**
@@ -78,7 +80,9 @@ export function getLandingPageRedirect(
   }
 
   // Fully authenticated & verified user visiting root landing page -> Dashboard
-  return ROLE_DEFINITIONS[activeRole]?.homeRoute || '/talent/dashboard';
+  return activeRole === 'admin'
+    ? ROLE_DEFINITIONS.admin.homeRoute
+    : getPrimaryPersonaHomeRoute(resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona));
 }
 
 /**
@@ -165,8 +169,8 @@ export function getRoleGuardedRedirect(
       return false;
     });
     if (!isAuthorized) {
-      const safeFallbackRole = userAllowedRoles.includes(activeRole) ? activeRole : (userAllowedRoles[0] || 'talent');
-      return ROLE_DEFINITIONS[safeFallbackRole]?.homeRoute || '/talent/dashboard';
+      if (activeRole === 'admin' && userAllowedRoles.includes('admin')) return ROLE_DEFINITIONS.admin.homeRoute;
+      return getPrimaryPersonaHomeRoute(resolvePrimaryPersona(profile?.primaryPersona, profile?.activePersona));
     }
   }
 
