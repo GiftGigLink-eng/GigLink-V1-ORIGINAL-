@@ -18,9 +18,9 @@ import {
   Sparkles,
   Lock,
 } from 'lucide-react';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../../config/firebase';
-import { Opportunity, Application } from '../../../types';
+import { Opportunity, Application, OrganizationProfile } from '../../../types';
 
 export const EnterpriseDashboardPage: React.FC = () => {
   const { user, profile } = useAuth();
@@ -28,16 +28,43 @@ export const EnterpriseDashboardPage: React.FC = () => {
 
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [inboundApplications, setInboundApplications] = useState<Application[]>([]);
+  const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const orgName = profile?.organization?.name || (profile as any)?.organizationName || 'Enterprise Organization';
   const orgId = profile?.organizationId;
+  const orgName = organization?.name || profile?.organization?.name || (profile as any)?.organizationName || 'Your Organization';
+  const verificationLabel = organization?.verifiedStatus === true
+    ? 'KYB Verified'
+    : organization
+      ? 'Verification Pending'
+      : 'Verification status unavailable';
+  const organizationTypeLabel = organization?.type === 'institution'
+    ? 'Educational institution'
+    : organization?.type === 'company'
+      ? 'Company'
+      : 'Not available';
 
   useEffect(() => {
     async function loadEnterpriseData() {
       if (!user) return;
       setLoading(true);
       try {
+        if (orgId) {
+          try {
+            const organizationSnapshot = await getDoc(doc(db, 'organizations', orgId));
+            setOrganization(
+              organizationSnapshot.exists()
+                ? ({ id: organizationSnapshot.id, ...organizationSnapshot.data() } as OrganizationProfile)
+                : null
+            );
+          } catch (organizationError) {
+            console.error('Error loading organization verification status:', organizationError);
+            setOrganization(null);
+          }
+        } else {
+          setOrganization(null);
+        }
+
         // 1. Fetch Organization's opportunities
         const oppsQuery = query(
           collection(db, 'opportunities'),
@@ -79,7 +106,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
     }
 
     loadEnterpriseData();
-  }, [user]);
+  }, [user, orgId]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -91,18 +118,18 @@ export const EnterpriseDashboardPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-500/20 text-purple-200 border border-purple-400/30 flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-purple-300" />
-                <span>Organization & Enterprise Console</span>
+                <span>Organization Admin Workspace</span>
               </span>
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                <span>KYB Verified</span>
+                <span>{verificationLabel}</span>
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {orgName} Console
             </h1>
             <p className="text-purple-200/80 text-sm max-w-xl">
-              Scale enterprise talent pipelines, assign role-based seat access, and manage institutional verified contracts.
+              Manage your organization's team, opportunities, and public profile. Organization verification is reviewed separately from account setup.
             </p>
           </div>
 
@@ -113,20 +140,20 @@ export const EnterpriseDashboardPage: React.FC = () => {
               className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs transition-colors flex items-center gap-1.5"
             >
               <Users className="w-4 h-4 text-purple-300" />
-              <span>Team Seats</span>
+              <span>Team Members</span>
             </button>
             <button
               onClick={() => navigate('/opportunities/create')}
               className="px-4 py-2.5 rounded-2xl bg-purple-500 hover:bg-purple-600 text-white font-bold text-xs transition-colors shadow-md flex items-center gap-1.5"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Post Enterprise Gig</span>
+              <span>Post Opportunity</span>
             </button>
           </div>
         </div>
       </div>
 
-      {/* 2. Enterprise KPI Grid */}
+      {/* 2. Organization Overview */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -136,14 +163,14 @@ export const EnterpriseDashboardPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">4 / 10</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Seats allocated</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">{organization?.memberUserIds?.length ?? '—'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Current organization members</div>
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Enterprise Postings</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Organization Postings</span>
             <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400">
               <Briefcase className="w-4 h-4" />
             </div>
@@ -156,27 +183,27 @@ export const EnterpriseDashboardPage: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Talent Bench</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400" >Organization Type</span>
             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400">
               <Shield className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">24</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Pre-vetted talent pool</div>
+            <div className="text-lg font-black text-slate-900 dark:text-white">{organizationTypeLabel}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Registered organization category</div>
           </div>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Compliance & KYB</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Organization Verification</span>
             <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-400">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">100%</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Institutional certified</div>
+            <div className={`text-sm font-black ${organization?.verifiedStatus === true ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{organization?.verifiedStatus === true ? 'Verified' : organization ? 'Pending' : 'Unavailable'}</div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">{verificationLabel}</div>
           </div>
         </div>
       </div>
@@ -248,15 +275,15 @@ export const EnterpriseDashboardPage: React.FC = () => {
         </Link>
       </div>
 
-      {/* 4. Enterprise Pipelines */}
+      {/* 4. Organization Opportunities */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Enterprise Opportunities */}
+        {/* Organization opportunities */}
         <div className="lg:col-span-2 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Briefcase className="w-4 h-4 text-purple-600 dark:text-purple-400" />
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Enterprise Postings & Pipelines
+                Organization Postings & Pipelines
               </h2>
             </div>
             <Link
@@ -270,19 +297,19 @@ export const EnterpriseDashboardPage: React.FC = () => {
 
           {loading ? (
             <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
-              Loading enterprise postings...
+              Loading organization postings...
             </div>
           ) : opportunities.length === 0 ? (
             <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
               <Briefcase className="w-8 h-8 text-slate-400 mx-auto" />
               <p className="text-xs text-slate-600 dark:text-slate-300">
-                No active enterprise postings found. Create your organization's first posting.
+                No organization postings found yet. Create your first opportunity when you're ready.
               </p>
               <button
                 onClick={() => navigate('/opportunities/create')}
                 className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors"
               >
-                + Post Enterprise Opportunity
+                + Post Opportunity
               </button>
             </div>
           ) : (
@@ -337,7 +364,7 @@ export const EnterpriseDashboardPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <Shield className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Vetted Talent Bench
+                Talent Discovery
               </h2>
             </div>
             <Link
@@ -354,18 +381,18 @@ export const EnterpriseDashboardPage: React.FC = () => {
                 EP
               </div>
               <div>
-                <div className="text-xs font-bold text-slate-900 dark:text-white">Enterprise Fast-Track</div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">Trust Score 80+ only</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">Professional Talent Discovery</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">Explore professional profiles</div>
               </div>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Access 24+ top verified developers, designers, and domain specialists with proven project proofs.
+              Discover professional profiles and review applicants to your organization's opportunities.
             </p>
             <button
               onClick={() => navigate('/enterprise/bench')}
               className="w-full py-2 rounded-xl bg-purple-50 dark:bg-purple-950 text-purple-600 dark:text-purple-300 font-bold text-xs hover:bg-purple-100 transition-colors"
             >
-              Browse Enterprise Bench →
+              Explore Talent →
             </button>
           </div>
 
