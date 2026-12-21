@@ -82,6 +82,59 @@ export const MobileRoleNav: React.FC<MobileRoleNavProps> = ({ onOpenDrawer }) =>
     </>
   );
 
+  const renderPartnerDock = () => (
+    <>
+      <NavLink
+        to="/talent/dashboard"
+        id="mobile-partner-dashboard"
+        className={({ isActive }) =>
+          `flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium min-h-[48px] ${
+            isActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-500 dark:text-slate-400'
+          }`
+        }
+      >
+        <LayoutDashboard className="w-5 h-5 mb-0.5" />
+        <span>Dashboard</span>
+      </NavLink>
+      <NavLink
+        to="/talent/passport"
+        id="mobile-partner-services"
+        className={({ isActive }) =>
+          `flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium min-h-[48px] ${
+            isActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-500 dark:text-slate-400'
+          }`
+        }
+      >
+        <Shield className="w-5 h-5 mb-0.5" />
+        <span>Services</span>
+      </NavLink>
+      <NavLink
+        to="/talent/opportunities"
+        id="mobile-partner-opportunities"
+        className={({ isActive }) =>
+          `flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium min-h-[48px] ${
+            isActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-500 dark:text-slate-400'
+          }`
+        }
+      >
+        <Briefcase className="w-5 h-5 mb-0.5" />
+        <span>Find Work</span>
+      </NavLink>
+      <NavLink
+        to="/talent/applications"
+        id="mobile-partner-proposals"
+        className={({ isActive }) =>
+          `flex flex-col items-center justify-center py-2 px-1 text-[10px] font-medium min-h-[48px] ${
+            isActive ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-500 dark:text-slate-400'
+          }`
+        }
+      >
+        <FileCheck className="w-5 h-5 mb-0.5" />
+        <span>Proposals</span>
+      </NavLink>
+    </>
+  );
+
   const renderCreatorDock = () => (
     <>
       <NavLink
@@ -256,10 +309,15 @@ export const MobileRoleNav: React.FC<MobileRoleNavProps> = ({ onOpenDrawer }) =>
       className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-lg pb-safe"
     >
       <div className="grid grid-cols-5 h-14 max-w-lg mx-auto px-2">
-        {(activeRole === 'creator' || (activePersona as string) === 'client' || (activePersona as string) === 'creator') && renderCreatorDock()}
-        {activeRole === 'enterprise' && renderEnterpriseDock()}
-        {activeRole === 'admin' && renderAdminDock()}
-        {activeRole === 'talent' && (activePersona as string) !== 'client' && (activePersona as string) !== 'creator' && renderTalentDock()}
+        {activeRole === 'admin'
+          ? renderAdminDock()
+          : activePersona === 'client' || activePersona === 'creator'
+            ? renderCreatorDock()
+            : activePersona === 'organization_admin' || activeRole === 'enterprise'
+              ? renderEnterpriseDock()
+              : activePersona === 'partner'
+                ? renderPartnerDock()
+                : renderTalentDock()}
 
         {/* Global Drawer Menu Button */}
         <button
