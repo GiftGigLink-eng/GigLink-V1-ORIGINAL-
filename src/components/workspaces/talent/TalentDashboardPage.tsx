@@ -24,7 +24,8 @@ import { calculateOpportunityMatch } from '../../../lib/matchingService';
 import { getMyApplications, getOpenOpportunities } from '../../../lib/opportunityService';
 
 export const TalentDashboardPage: React.FC = () => {
-  const { user, profile, passport, unifiedProfile } = useAuth();
+  const { user, profile, passport, unifiedProfile, activePersona } = useAuth();
+  const isPartner = activePersona === 'partner';
   const navigate = useNavigate();
 
   const [applications, setApplications] = useState<OpportunityApplication[]>([]);
@@ -43,8 +44,8 @@ export const TalentDashboardPage: React.FC = () => {
   const getTier = (score: number) => {
     if (score >= 90) return { name: 'Elite Master', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' };
     if (score >= 70) return { name: 'Established Pro', color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/30' };
-    if (score >= 40) return { name: 'Verified Talent', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' };
-    return { name: 'Emerging Talent', color: 'text-slate-500 bg-slate-500/10 border-slate-500/30' };
+    if (score >= 40) return { name: isPartner ? 'Verified Partner' : 'Verified Talent', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' };
+    return { name: isPartner ? 'Emerging Partner' : 'Emerging Talent', color: 'text-slate-500 bg-slate-500/10 border-slate-500/30' };
   };
 
   const tier = getTier(trustScore);
@@ -94,17 +95,17 @@ export const TalentDashboardPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-300" />
-                <span>Independent Talent Workspace</span>
+                <span>{isPartner ? 'Professional Partner Workspace' : 'Independent Learner Workspace'}</span>
               </span>
               <span className={`px-3 py-1 rounded-full text-xs font-bold border ${tier.color}`}>
                 {tier.name}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Welcome back, {profile?.displayName || 'Talent'}
+              Welcome back, {profile?.displayName || (isPartner ? 'Partner' : 'Learner')}
             </h1>
             <p className="text-indigo-200/80 text-sm max-w-xl">
-              Your career reputation is powered by verifiable proofs and real cryptographic trust.
+              {isPartner ? 'Present your services, build a trusted professional reputation, and connect with clients.' : 'Build your skills, document your experience, and grow a trusted professional profile.'}
             </p>
           </div>
 
@@ -138,10 +139,10 @@ export const TalentDashboardPage: React.FC = () => {
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  Quickstart: Launch Your Verified Talent Profile
+                  {isPartner ? 'Quickstart: Build Your Partner Profile' : 'Quickstart: Build Your Learner Profile'}
                 </h2>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Complete these 3 foundational steps to maximize your Trust Score and attract top creators.
+                  {isPartner ? 'Complete these foundational steps to strengthen your profile and help clients assess your services.' : 'Complete these foundational steps to strengthen your profile and prepare for professional opportunities.'}
                 </p>
               </div>
             </div>
