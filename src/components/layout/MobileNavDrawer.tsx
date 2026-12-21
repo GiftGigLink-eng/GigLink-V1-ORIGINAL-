@@ -147,7 +147,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           </p>
 
           {/* Talent Links */}
-          {user && primaryPersona === 'learner' && (
+          {user && activeRole !== 'admin' && primaryPersona === 'learner' && (
             <>
               <NavLink
                 to="/talent/dashboard"
@@ -225,7 +225,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           )}
 
           {/* Partner Links */}
-          {user && primaryPersona === 'partner' && (
+          {user && activeRole !== 'admin' && primaryPersona === 'partner' && (
             <>
               <NavLink to="/partner/dashboard" onClick={onClose} className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium min-h-[44px] ${
@@ -271,7 +271,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           )}
 
           {/* Client / Creator Links */}
-          {user && (activeRole === 'creator' || primaryPersona === 'client' || primaryPersona === 'creator') && (
+          {user && activeRole !== 'admin' && (activeRole === 'creator' || primaryPersona === 'client' || primaryPersona === 'creator') && (
             <>
               <NavLink
                 to="/creator/dashboard"
@@ -325,7 +325,7 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({ isOpen, onClos
           )}
 
           {/* Enterprise Links */}
-          {user && (primaryPersona === 'organization_admin' || activeRole === 'enterprise') && (
+          {user && activeRole !== 'admin' && (primaryPersona === 'organization_admin' || activeRole === 'enterprise') && (
             <>
               <NavLink
                 to="/enterprise/dashboard"
