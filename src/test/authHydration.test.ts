@@ -31,6 +31,7 @@ describe('Authentication profile hydration', () => {
     const profile = buildDefaultProfile(firebaseUser);
     profile.primaryPersona = 'partner';
     profile.activePersona = 'partner';
+    profile.availablePersonas = ['client'];
     profile.onboardingCompleted = true;
     expect(getRoleGuardedRedirect(user, profile, ['talent'], 'talent', ['creator'], '/creator/dashboard'))
       .toBe('/partner/dashboard');
