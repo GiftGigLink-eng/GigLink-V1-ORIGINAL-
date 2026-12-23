@@ -29,6 +29,11 @@ export const CreatorDashboardPage: React.FC = () => {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [inboundApplications, setInboundApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
+  const [totalOpportunityCount, setTotalOpportunityCount] = useState(0);
+  const [activePostingsCount, setActivePostingsCount] = useState(0);
+  const [totalApplicantCount, setTotalApplicantCount] = useState(0);
+  const [pendingReviewCount, setPendingReviewCount] = useState(0);
+  const [acceptedHandoffsCount, setAcceptedHandoffsCount] = useState(0);
 
   useEffect(() => {
     async function loadCreatorData() {
@@ -50,6 +55,8 @@ export const CreatorDashboardPage: React.FC = () => {
           const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
           return timeB - timeA;
         });
+        setTotalOpportunityCount(loadedOpps.length);
+        setActivePostingsCount(loadedOpps.filter((opportunity) => opportunity.status === 'open').length);
         setOpportunities(loadedOpps.slice(0, 10));
 
         // 2. Fetch Inbound Applications for Creator's opportunities
@@ -67,6 +74,9 @@ export const CreatorDashboardPage: React.FC = () => {
           const timeB = b.submittedAt || (b as any).createdAt ? new Date(b.submittedAt || (b as any).createdAt).getTime() : 0;
           return timeB - timeA;
         });
+        setTotalApplicantCount(loadedApps.length);
+        setPendingReviewCount(loadedApps.filter((application) => application.status === 'under_review' || application.status === 'submitted').length);
+        setAcceptedHandoffsCount(loadedApps.filter((application) => application.status === 'accepted').length);
         setInboundApplications(loadedApps.slice(0, 10));
       } catch (err) {
         console.error('Error loading creator dashboard data:', err);
@@ -77,11 +87,6 @@ export const CreatorDashboardPage: React.FC = () => {
 
     loadCreatorData();
   }, [user]);
-
-  // Derived KPI metrics
-  const activePostingsCount = opportunities.filter((o) => o.status === 'open').length;
-  const pendingReviewCount = inboundApplications.filter((a) => a.status === 'under_review' || a.status === 'submitted').length;
-  const acceptedHandoffsCount = inboundApplications.filter((a) => a.status === 'accepted').length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -116,7 +121,7 @@ export const CreatorDashboardPage: React.FC = () => {
       </div>
 
       {/* 2. First-Time Client Quickstart Guide (Rendered if user has 0 postings) */}
-      {opportunities.length === 0 && (
+      {!loading && totalOpportunityCount === 0 && (
         <div className="p-5 sm:p-6 rounded-3xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/80 dark:border-sky-800/60 shadow-xs space-y-4">
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
@@ -212,7 +217,7 @@ export const CreatorDashboardPage: React.FC = () => {
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-black text-slate-900 dark:text-white">{inboundApplications.length}</div>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">{totalApplicantCount}</div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Received across all posts</div>
           </div>
         </div>
@@ -351,7 +356,7 @@ export const CreatorDashboardPage: React.FC = () => {
               to="/creator/opportunities"
               className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
             >
-              All ({opportunities.length})
+              All ({totalOpportunityCount})
             </Link>
           </div>
 
