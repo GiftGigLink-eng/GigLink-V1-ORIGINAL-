@@ -35,6 +35,11 @@ describe('Firestore persona and organization authorization invariants', () => {
     expect(rules).toContain("hasPersona('partner')"); 
   });
 
+  it('protects final handover and contract completion from direct client writes', () => {
+    expect(rules).toContain("!request.resource.data.diff(resource.data).affectedKeys().hasAny(['finalHandover', 'completedAt'])");
+    expect(rules).toContain("incoming().status != 'completed' || existing().status == 'completed'");
+  });
+
   it('restricts partner service fields to the Partner identity', () => {
     expect(rules).toContain("hasPersona('partner'))");
     expect(rules).toContain("affectedKeys().hasAny(['partnerServices'])");
