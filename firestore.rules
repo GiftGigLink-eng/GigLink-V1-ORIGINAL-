@@ -717,6 +717,9 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        // Completed or Cancelled contracts are strictly immutable (unless platform admin)
                        ((existing().status != 'completed' && existing().status != 'cancelled') || isAdmin()) &&
+                       // Final handover and completion are server-authoritative; Admin SDK endpoints bypass client rules.
+                       (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['finalHandover', 'completedAt'])) &&
+                       (isAdmin() || incoming().status != 'completed' || existing().status == 'completed') &&
                        // Version numbers must be monotonically non-decreasing
                        (!('version' in existing()) || !('version' in incoming()) || incoming().version >= existing().version) &&
                        // originalScope is permanently immutable once established
