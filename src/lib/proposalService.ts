@@ -509,14 +509,20 @@ export async function acceptOpportunityProposal(params: {
 
   const opportunityRef = doc(db, 'opportunities', opportunityId);
   const proposalsQuery = query(collection(db, 'proposals'), where('opportunityId', '==', opportunityId));
+  // The Web SDK transaction API reads documents, not queries. Discover candidate
+  // proposal references first, then re-read every candidate inside the transaction.
+  const candidateProposals = await getDocs(proposalsQuery);
+  if (candidateProposals.size > 498) {
+    throw new Error('This opportunity has too many proposals to safely award in one transaction. Please contact support.');
+  }
 
   const result = await runTransaction(db, async (transaction) => {
-    // Read all affected documents before writing. Concurrent award attempts conflict
+    // Read every affected document before writing. Concurrent award attempts conflict
     // on the opportunity document and are retried against its latest state.
-    const [opportunitySnap, proposalsSnap] = await Promise.all([
-      transaction.get(opportunityRef),
-      transaction.get(proposalsQuery),
-    ]);
+    const opportunitySnap = await transaction.get(opportunityRef);
+    const proposalSnaps = await Promise.all(
+      candidateProposals.docs.map((snapshot) => transaction.get(snapshot.ref))
+    );
 
     if (!opportunitySnap.exists()) throw new Error(`Opportunity '${opportunityId}' not found.`);
     const opportunity = opportunitySnap.data() as Opportunity;
@@ -530,8 +536,8 @@ export async function acceptOpportunityProposal(params: {
       throw new Error('This opportunity has already been awarded or is no longer accepting proposals.');
     }
 
-    const proposalDocs = proposalsSnap.docs;
-    const targetDoc = proposalDocs.find((snapshot) => snapshot.id === proposalId);
+    const proposalDocs = proposalSnaps;
+    const targetDoc = proposalDocs.find((snapshot) => snapshot.id === proposalId && snapshot.exists());
     if (!targetDoc) throw new Error(`Proposal '${proposalId}' was not found for this opportunity.`);
 
     const proposal = targetDoc.data() as OpportunityProposal;
