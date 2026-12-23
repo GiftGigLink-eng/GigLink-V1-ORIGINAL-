@@ -122,7 +122,7 @@ export const OpportunityProposalsSection: React.FC<OpportunityProposalsSectionPr
 
       // Navigate to the newly created contract
       if (outcome.contract?.id) {
-        navigate(`/contracts/${outcome.contract.id}`);
+        navigate(isCreator ? '/creator/handoffs' : '/talent/milestones');
       }
     } catch (err: any) {
       console.error('Proposal acceptance failed:', err);
@@ -312,7 +312,7 @@ export const OpportunityProposalsSection: React.FC<OpportunityProposalsSectionPr
                         </span>
                       </div>
                       <Link
-                        to={`/contracts/${proposal.contractId}`}
+                        to={isCreator ? '/creator/handoffs' : '/talent/milestones'}
                         className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 shadow-sm transition-colors"
                       >
                         <span>View Contract</span>
