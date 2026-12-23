@@ -36,7 +36,7 @@ export const TalentDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   // Trust score calculations
-  const trustScore = passport?.metrics?.verificationScore ?? unifiedProfile?.trustScore ?? 45;
+  const trustScore = passport?.metrics?.verificationScore ?? unifiedProfile?.trustScore ?? 0;
   const kycStatus = passport?.identityVerified ? 'verified' : (unifiedProfile?.identityVerified ? 'verified' : 'unverified');
   const proofCount = passport?.projects?.length ?? unifiedProfile?.projects?.length ?? 0;
   const skillCount = passport?.skills?.length ?? unifiedProfile?.skills?.length ?? 0;
@@ -44,7 +44,7 @@ export const TalentDashboardPage: React.FC = () => {
   const getTier = (score: number) => {
     if (score >= 90) return { name: 'Elite Master', color: 'text-amber-500 bg-amber-500/10 border-amber-500/30' };
     if (score >= 70) return { name: 'Established Pro', color: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/30' };
-    if (score >= 40) return { name: isPartner ? 'Verified Partner' : 'Verified Talent', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' };
+    if (score >= 40) return { name: isPartner ? 'Developing Partner' : 'Developing Talent', color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30' };
     return { name: isPartner ? 'Emerging Partner' : 'Emerging Talent', color: 'text-slate-500 bg-slate-500/10 border-slate-500/30' };
   };
 
