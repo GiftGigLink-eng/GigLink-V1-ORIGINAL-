@@ -624,105 +624,38 @@ export async function acceptContract(
   signedName: string,
   _userIsOrgAdmin = false
 ): Promise<GigLinkContract> {
-  const contract = await getContract(contractId);
-  if (!contract) {
-    throw new Error(`Contract ${contractId} not found.`);
+  if (!auth.currentUser || auth.currentUser.uid !== currentUserId) {
+    throw new Error('Unauthorized: The signed-in account must match the contract signer.');
   }
-
-  const isCreator = isDesignatedContractParty(contract, currentUserId, 'creator');
-  const isTalent = isDesignatedContractParty(contract, currentUserId, 'talent');
-
-  if (!isCreator && !isTalent) {
-    throw new Error('Unauthorized: Only designated contract parties (Creator or Talent) can accept terms.');
-  }
-
-  if (contract.status === 'completed' || contract.status === 'cancelled') {
-    throw new Error(`Cannot accept a contract in '${contract.status}' status.`);
-  }
-
-  const now = new Date().toISOString();
-
-  const newCreatorAcceptance = isCreator
-    ? {
-        accepted: true,
-        acceptedAt: now,
-        acceptedByUserId: currentUserId,
-        signedName: signedName.trim() || contract.creatorName || 'Client',
-      }
-    : contract.creatorAcceptance;
-
-  const newTalentAcceptance = isTalent
-    ? {
-        accepted: true,
-        acceptedAt: now,
-        acceptedByUserId: currentUserId,
-        signedName: signedName.trim() || contract.talentName || 'Talent',
-      }
-    : contract.talentAcceptance;
-
-  // Check if both parties have accepted terms
-  const bothAccepted = newCreatorAcceptance.accepted && newTalentAcceptance.accepted;
-
-  const updatedStatus: ContractStatus = bothAccepted ? 'active' : 'pending_acceptance';
-
-  const updatedScopeLock: ContractScopeLock = {
-    ...contract.scopeLock,
-    lockedAt: bothAccepted ? contract.scopeLock.lockedAt || now : null,
-  };
-
-  const updatedContract: GigLinkContract = {
-    ...contract,
-    status: updatedStatus,
-    scopeLock: updatedScopeLock,
-    creatorAcceptance: newCreatorAcceptance,
-    talentAcceptance: newTalentAcceptance,
-    activatedAt: bothAccepted ? contract.activatedAt || now : null,
-    updatedAt: now,
-  };
-
-  await persistContract(updatedContract);
-  return updatedContract;
+  const result = await postApi<{ success: boolean; contract: GigLinkContract }>(
+    `/api/contracts/${encodeURIComponent(contractId)}/acceptance`,
+    { signedName }
+  );
+  if (!result?.contract) throw new Error('The contract service returned no updated contract.');
+  setContractInStore(result.contract);
+  return result.contract;
 }
 
 /**
- * Explicit contract activation requiring both parties to have signed
+ * Explicit, server-authoritative contract activation.
+ * Normal signatures activate atomically when the second party signs; this
+ * endpoint remains for legacy contracts with two existing signatures.
  */
 export async function activateContract(
   contractId: string,
   currentUserId: string,
   _userIsOrgAdmin = false
 ): Promise<GigLinkContract> {
-  const contract = await getContract(contractId);
-  if (!contract) {
-    throw new Error(`Contract ${contractId} not found.`);
+  if (!auth.currentUser || auth.currentUser.uid !== currentUserId) {
+    throw new Error('Unauthorized: The signed-in account must match the contract participant.');
   }
-
-  const isCreator = isDesignatedContractParty(contract, currentUserId, 'creator');
-  const isTalent = isDesignatedContractParty(contract, currentUserId, 'talent');
-
-  if (!isCreator && !isTalent) {
-    throw new Error('Unauthorized: Only contract parties can activate the contract.');
-  }
-
-  if (!contract.creatorAcceptance.accepted || !contract.talentAcceptance.accepted) {
-    throw new Error('Contract cannot become active until both Creator and Talent have accepted terms.');
-  }
-
-  const now = new Date().toISOString();
-
-  const updatedContract: GigLinkContract = {
-    ...contract,
-    status: 'active',
-    scopeLock: {
-      ...contract.scopeLock,
-      lockedAt: contract.scopeLock.lockedAt || now,
-    },
-    activatedAt: contract.activatedAt || now,
-    updatedAt: now,
-  };
-
-  await persistContract(updatedContract);
-  return updatedContract;
+  const result = await postApi<{ success: boolean; contract: GigLinkContract }>(
+    `/api/contracts/${encodeURIComponent(contractId)}/activate`,
+    {}
+  );
+  if (!result?.contract) throw new Error('The contract service returned no activated contract.');
+  setContractInStore(result.contract);
+  return result.contract;
 }
 
 /**
