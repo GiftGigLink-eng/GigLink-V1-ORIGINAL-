@@ -655,7 +655,7 @@ export async function acceptOpportunityProposal(params: {
     transaction.set(contractRef, contract);
     transaction.update(targetDoc.ref, acceptedProposal);
     for (const otherDoc of proposalDocs) {
-      if (otherDoc.id === proposalId) continue;
+      if (!otherDoc.exists() || otherDoc.id === proposalId) continue;
       const other = otherDoc.data() as OpportunityProposal;
       if (!['withdrawn', 'rejected'].includes(other.status)) {
         transaction.update(otherDoc.ref, {
