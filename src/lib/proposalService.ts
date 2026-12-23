@@ -21,7 +21,8 @@ import {
   ContractMilestone,
   PublicTrustPassport,
 } from '../types';
-import { getCanonicalContractId, persistContract, getContract } from './contractService';
+import { getCanonicalContractId, persistContract, getContract, setContractInStore } from './contractService';
+import { postApi } from './apiClient';
 import { getOpportunityById, updateOpportunity } from './opportunityService';
 
 /**
@@ -502,190 +503,40 @@ export async function acceptOpportunityProposal(params: {
 }> {
   const { opportunityId, proposalId, creatorUserId } = params;
 
-  // Never trust caller-supplied admin booleans for a privileged hiring action.
+  // Client identity is bound to the verified Firebase session. The server derives
+  // the caller UID from the bearer token and performs the award transaction.
   if (!auth.currentUser || auth.currentUser.uid !== creatorUserId) {
     throw new Error('Unauthorized: Only the signed-in opportunity owner can accept a proposal.');
   }
 
-  const opportunityRef = doc(db, 'opportunities', opportunityId);
-  const proposalsQuery = query(collection(db, 'proposals'), where('opportunityId', '==', opportunityId));
-  // The Web SDK transaction API reads documents, not queries. Discover candidate
-  // proposal references first, then re-read every candidate inside the transaction.
-  const candidateProposals = await getDocs(proposalsQuery);
-  if (candidateProposals.size > 498) {
-    throw new Error('This opportunity has too many proposals to safely award in one transaction. Please contact support.');
+  const result = await postApi<{
+    success: boolean;
+    contract: GigLinkContract;
+    proposal: OpportunityProposal;
+    opportunity: Opportunity;
+  }>('/api/opportunities/accept-proposal', { opportunityId, proposalId });
+
+  if (!result?.contract || !result?.proposal || !result?.opportunity) {
+    throw new Error('The hiring service returned an incomplete proposal acceptance result.');
   }
 
-  const result = await runTransaction(db, async (transaction) => {
-    // Read every affected document before writing. Concurrent award attempts conflict
-    // on the opportunity document and are retried against its latest state.
-    const opportunitySnap = await transaction.get(opportunityRef);
-    const proposalSnaps = await Promise.all(
-      candidateProposals.docs.map((snapshot) => transaction.get(snapshot.ref))
-    );
-
-    if (!opportunitySnap.exists()) throw new Error(`Opportunity '${opportunityId}' not found.`);
-    const opportunity = opportunitySnap.data() as Opportunity;
-    if (opportunity.creatorId !== creatorUserId) {
-      throw new Error('Unauthorized: You do not own this opportunity.');
-    }
-    if (
-      opportunity.selectedProposalId ||
-      !['open', 'published', 'in_review'].includes(opportunity.status)
-    ) {
-      throw new Error('This opportunity has already been awarded or is no longer accepting proposals.');
-    }
-
-    const proposalDocs = proposalSnaps;
-    const targetDoc = proposalDocs.find((snapshot) => snapshot.id === proposalId && snapshot.exists());
-    if (!targetDoc) throw new Error(`Proposal '${proposalId}' was not found for this opportunity.`);
-
-    const proposal = targetDoc.data() as OpportunityProposal;
-    if (
-      proposal.id !== proposalId ||
-      proposal.opportunityId !== opportunityId ||
-      proposal.creatorId !== opportunity.creatorId
-    ) {
-      throw new Error('Proposal does not belong to this opportunity.');
-    }
-    if (!['submitted', 'under_review', 'shortlisted'].includes(proposal.status)) {
-      throw new Error(`Cannot accept a proposal in status '${proposal.status}'.`);
-    }
-
-    const now = new Date().toISOString();
-    const contractId = getCanonicalContractId(opportunity.id, proposal.talentId);
-    const contractRef = doc(db, 'contracts', contractId);
-    const existingContract = await transaction.get(contractRef);
-    if (existingContract.exists()) {
-      throw new Error('A contract already exists for this opportunity and talent. Review it before retrying.');
-    }
-
-    const milestones: ContractMilestone[] = proposal.proposedMilestones.map((item, index) => ({
-      id: `m_${contractId}_${index + 1}`,
-      contractId,
-      title: item.title,
-      description: item.description,
-      deliverables: item.deliverables?.length ? item.deliverables : [item.title],
-      amount: item.amountUSD,
-      currency: opportunity.currency || 'USD',
-      dueDate: null,
-      status: index === 0 ? 'in_progress' : 'pending',
-      reviewState: 'pending_submission',
-      revisionAllowance: 2,
-      revisionCount: 0,
-      paymentState: 'unfunded',
-      submission: null,
-      reviewHistory: [],
-      submittedAt: null,
-      reviewedAt: null,
-      approvedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    }));
-
-    const scopeLock: ContractScopeLock = {
-      title: opportunity.title,
-      description: proposal.coverLetter || opportunity.description,
-      inclusions: proposal.proposedMilestones.map((item) => item.title),
-      exclusions: [
-        'Unapproved out-of-scope feature requests',
-        'Third-party software or licensing costs without prior written consent',
-      ],
-      deliverables: proposal.proposedMilestones.flatMap((item) =>
-        item.deliverables?.length ? item.deliverables : [item.title]
-      ),
-      totalAmount: proposal.proposedTotalUSD,
-      currency: opportunity.currency || 'USD',
-      deadline: opportunity.deadline || null,
-      revisionAllowance: 2,
-      lockedAt: null,
-    };
-
-    const contract: GigLinkContract = {
-      id: contractId,
-      opportunityId: opportunity.id,
-      opportunityTitle: opportunity.title,
-      applicationId: `app_${opportunity.id}_${proposal.talentId}`,
-      proposalId: proposal.id,
-      creatorId: opportunity.creatorId,
-      creatorName: opportunity.creatorName || 'Opportunity Creator',
-      talentId: proposal.talentId,
-      talentName: proposal.talentDisplayName || 'Talent',
-      talentEmail: proposal.talentEmail,
-      organizationId: opportunity.organizationId || null,
-      status: 'draft',
-      version: 1,
-      scopeLock,
-      originalScope: { ...scopeLock },
-      milestones,
-      changeRequests: [],
-      amendmentHistory: [],
-      creatorAcceptance: {
-        accepted: false,
-        acceptedAt: null,
-        acceptedByUserId: null,
-        signedName: null,
-      },
-      talentAcceptance: {
-        accepted: false,
-        acceptedAt: null,
-        acceptedByUserId: null,
-        signedName: null,
-      },
-      conversationId: `conv_${opportunity.id}_${proposal.talentId}`,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    const acceptedProposal: OpportunityProposal = {
-      ...proposal,
-      status: 'accepted',
-      contractId,
-      updatedAt: now,
-    };
-    const updatedOpportunity: Opportunity = {
-      ...opportunity,
-      status: 'in_progress',
-      selectedProposalId: proposal.id,
-      contractId,
-      updatedAt: now,
-    };
-
-    // Atomic commit: contract, accepted winner, rejected competitors, and award lock.
-    transaction.set(contractRef, contract);
-    transaction.update(targetDoc.ref, {
-      status: 'accepted',
-      contractId,
-      updatedAt: now,
+  // Update local caches only after the server confirms the transaction committed.
+  setContractInStore(result.contract);
+  proposalsStore.set(result.proposal.id, result.proposal);
+  const proposalsQuery = query(collection(db, 'proposals'), where('opportunityId', '==', opportunityId));
+  try {
+    const committedProposals = await getDocs(proposalsQuery);
+    committedProposals.docs.forEach((snapshot) => {
+      const committed = snapshot.data() as OpportunityProposal;
+      proposalsStore.set(committed.id, committed);
     });
-    for (const otherDoc of proposalDocs) {
-      if (!otherDoc.exists() || otherDoc.id === proposalId) continue;
-      const other = otherDoc.data() as OpportunityProposal;
-      if (!['withdrawn', 'rejected'].includes(other.status)) {
-        transaction.update(otherDoc.ref, {
-          ...other,
-          status: 'rejected',
-          clientFeedback: 'Another proposal was accepted for this opportunity.',
-          updatedAt: now,
-        });
-      }
-    }
-    transaction.update(opportunityRef, {
-      status: 'in_progress',
-      selectedProposalId: proposal.id,
-      contractId,
-      updatedAt: now,
-    });
+  } catch {
+    // Cache refresh is best-effort; it must not turn a committed award into a UI error.
+  }
 
-    return { contract, proposal: acceptedProposal, opportunity: updatedOpportunity };
-  });
-
-  // Refresh the local proposal cache only after Firestore confirms the atomic commit.
-  const committedProposals = await getDocs(proposalsQuery);
-  committedProposals.docs.forEach((snapshot) => {
-    const committed = snapshot.data() as OpportunityProposal;
-    proposalsStore.set(committed.id, committed);
-  });
-
-  return result;
+  return {
+    contract: result.contract,
+    proposal: result.proposal,
+    opportunity: result.opportunity,
+  };
 }
