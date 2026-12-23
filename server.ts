@@ -52,7 +52,7 @@ import {
 } from './src/server/ceoMetricsService';
 import { recomputeAndSyncPublicTrustPassport } from './src/server/serverTrustScoreService';
 import { getAdminFirestore } from './src/server/firebaseAdmin';
-import { isOrganizationAdminMember } from './src/server/organizationAuthorization';
+import { isOrganizationAdminMember } from './src/lib/organizationAuthorization';
 import { buildSanitizedAiContext } from './src/server/aiContextBuilder';
 import { defaultIlAiService } from './src/server/aiService';
 import { IlAiGuidanceRequest } from './src/server/aiContextDTOs';
