@@ -510,7 +510,7 @@ export async function acceptOpportunityProposal(params: {
   const opportunityRef = doc(db, 'opportunities', opportunityId);
   const proposalsQuery = query(collection(db, 'proposals'), where('opportunityId', '==', opportunityId));
 
-  return await runTransaction(db, async (transaction) => {
+  const result = await runTransaction(db, async (transaction) => {
     // Read all affected documents before writing. Concurrent award attempts conflict
     // on the opportunity document and are retried against its latest state.
     const [opportunitySnap, proposalsSnap] = await Promise.all([
@@ -669,4 +669,13 @@ export async function acceptOpportunityProposal(params: {
 
     return { contract, proposal: acceptedProposal, opportunity: updatedOpportunity };
   });
+
+  // Refresh the local proposal cache only after Firestore confirms the atomic commit.
+  const committedProposals = await getDocs(proposalsQuery);
+  committedProposals.docs.forEach((snapshot) => {
+    const committed = snapshot.data() as OpportunityProposal;
+    proposalsStore.set(committed.id, committed);
+  });
+
+  return result;
 }
