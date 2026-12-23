@@ -45,7 +45,7 @@ describe('server-authoritative proposal award transaction', () => {
   it('does not write final handover or completion directly from the browser', () => {
     const handoverFunctions = contractClient.slice(
       contractClient.indexOf('export async function submitFinalHandover('),
-      contractClient.indexOf('// =========================================================================\\n// PHASE 3: CONTRACT AMENDMENTS')
+      contractClient.indexOf('export function canCreateChangeRequest(')
     );
     expect(handoverFunctions).toContain('/final-handover/submit');
     expect(handoverFunctions).toContain('/final-handover/accept');
