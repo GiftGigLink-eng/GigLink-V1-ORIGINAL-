@@ -36,7 +36,7 @@ describe('server-authoritative proposal award transaction', () => {
   it('does not persist contract signatures directly from the browser', () => {
     const acceptanceFunction = contractClient.slice(
       contractClient.indexOf('export async function acceptContract('),
-      contractClient.indexOf('/**\\n * Retrieve milestones for a specific contract')
+      contractClient.indexOf('/**\n * Retrieve milestones for a specific contract')
     );
     expect(acceptanceFunction).toContain('/acceptance');
     expect(acceptanceFunction).toContain('postApi');
