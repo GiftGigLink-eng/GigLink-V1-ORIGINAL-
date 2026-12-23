@@ -39,7 +39,8 @@ import {
   serverGetContract as getServerContract,
   serverIsOrganizationAdmin,
 } from './src/server/payments/serverFinancialLedgerService';
-import { getContract, persistContract } from './src/lib/contractService';
+import { getContract, persistContract, getCanonicalContractId } from './src/lib/contractService';
+import { Opportunity, OpportunityProposal, GigLinkContract, ContractScopeLock, ContractMilestone } from './src/types';
 import {
   getAuthoritativeCeoOverview,
   getAuthoritativeCeoMembers,
@@ -462,6 +463,204 @@ async function startServer() {
   // Healthcheck endpoint
   app.get('/api/health', (req: Request, res: Response) => {
     res.json({ status: 'ok', service: 'GigLink V1 Backend with Payments & Escrow' });
+  });
+
+
+  // Server-authoritative Client proposal award. Proposal discovery and every affected
+  // document read occur inside one Admin SDK transaction, so a proposal submitted
+  // concurrently cannot escape the rejection sweep.
+  app.post('/api/opportunities/accept-proposal', requirePaymentAuth, async (req: Request, res: Response) => {
+    try {
+      const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const opportunityId = typeof req.body?.opportunityId === 'string' ? req.body.opportunityId.trim() : '';
+      const proposalId = typeof req.body?.proposalId === 'string' ? req.body.proposalId.trim() : '';
+      if (!opportunityId || !proposalId) {
+        return res.status(400).json({ error: 'Missing required parameters: opportunityId and proposalId.' });
+      }
+
+      const adminDb = getAdminFirestore();
+      const opportunityRef = adminDb.collection('opportunities').doc(opportunityId);
+      const now = new Date().toISOString();
+      const result = await adminDb.runTransaction(async (transaction) => {
+        const opportunitySnapshot = await transaction.get(opportunityRef);
+        if (!opportunitySnapshot.exists) {
+          const error: any = new Error('Opportunity not found.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const opportunity = opportunitySnapshot.data() as Opportunity;
+        if (opportunity.creatorId !== callerUid) {
+          const error: any = new Error('Unauthorized: Only the opportunity owner can accept a proposal.');
+          error.statusCode = 403;
+          throw error;
+        }
+        if (
+          opportunity.selectedProposalId ||
+          !['open', 'published', 'in_review'].includes(opportunity.status)
+        ) {
+          const error: any = new Error('This opportunity has already been awarded or is no longer accepting proposals.');
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const proposalsQuery = adminDb.collection('proposals').where('opportunityId', '==', opportunityId);
+        const proposalsSnapshot = await transaction.get(proposalsQuery);
+        if (proposalsSnapshot.size > 498) {
+          const error: any = new Error('This opportunity has too many proposals to safely award in one transaction. Please contact support.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const targetSnapshot = proposalsSnapshot.docs.find((snapshot) => snapshot.id === proposalId);
+        if (!targetSnapshot) {
+          const error: any = new Error('Proposal not found for this opportunity.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const proposal = targetSnapshot.data() as OpportunityProposal;
+        if (
+          proposal.id !== proposalId ||
+          proposal.opportunityId !== opportunityId ||
+          proposal.creatorId !== opportunity.creatorId
+        ) {
+          const error: any = new Error('Proposal does not belong to this opportunity.');
+          error.statusCode = 400;
+          throw error;
+        }
+        if (!['submitted', 'under_review', 'shortlisted'].includes(proposal.status)) {
+          const error: any = new Error(`Cannot accept a proposal in status '${proposal.status}'.`);
+          error.statusCode = 409;
+          throw error;
+        }
+        if (!Array.isArray(proposal.proposedMilestones) || proposal.proposedMilestones.length === 0) {
+          const error: any = new Error('The selected proposal has no valid milestone scope.');
+          error.statusCode = 400;
+          throw error;
+        }
+
+        const contractId = getCanonicalContractId(opportunity.id, proposal.talentId);
+        const contractRef = adminDb.collection('contracts').doc(contractId);
+        const existingContract = await transaction.get(contractRef);
+        if (existingContract.exists) {
+          const error: any = new Error('A contract already exists for this opportunity and talent. Review it before retrying.');
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const milestones: ContractMilestone[] = proposal.proposedMilestones.map((item, index) => ({
+          id: `m_${contractId}_${index + 1}`,
+          contractId,
+          title: item.title,
+          description: item.description,
+          deliverables: item.deliverables?.length ? item.deliverables : [item.title],
+          amount: item.amountUSD,
+          currency: opportunity.currency || 'USD',
+          dueDate: null,
+          status: index === 0 ? 'in_progress' : 'pending',
+          reviewState: 'pending_submission',
+          revisionAllowance: 2,
+          revisionCount: 0,
+          paymentState: 'unfunded',
+          submission: null,
+          reviewHistory: [],
+          submittedAt: null,
+          reviewedAt: null,
+          approvedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }));
+        const scopeLock: ContractScopeLock = {
+          title: opportunity.title,
+          description: proposal.coverLetter || opportunity.description,
+          inclusions: proposal.proposedMilestones.map((item) => item.title),
+          exclusions: [
+            'Unapproved out-of-scope feature requests',
+            'Third-party software or licensing costs without prior written consent',
+          ],
+          deliverables: proposal.proposedMilestones.flatMap((item) =>
+            item.deliverables?.length ? item.deliverables : [item.title]
+          ),
+          totalAmount: proposal.proposedTotalUSD,
+          currency: opportunity.currency || 'USD',
+          deadline: opportunity.deadline || null,
+          revisionAllowance: 2,
+          lockedAt: null,
+        };
+        const contract: GigLinkContract = {
+          id: contractId,
+          opportunityId: opportunity.id,
+          opportunityTitle: opportunity.title,
+          applicationId: `app_${opportunity.id}_${proposal.talentId}`,
+          proposalId: proposal.id,
+          creatorId: opportunity.creatorId,
+          creatorName: opportunity.creatorName || 'Opportunity Creator',
+          talentId: proposal.talentId,
+          talentName: proposal.talentDisplayName || 'Talent',
+          talentEmail: proposal.talentEmail,
+          organizationId: opportunity.organizationId || null,
+          status: 'draft',
+          version: 1,
+          scopeLock,
+          originalScope: { ...scopeLock },
+          milestones,
+          changeRequests: [],
+          amendmentHistory: [],
+          creatorAcceptance: { accepted: false, acceptedAt: null, acceptedByUserId: null, signedName: null },
+          talentAcceptance: { accepted: false, acceptedAt: null, acceptedByUserId: null, signedName: null },
+          conversationId: `conv_${opportunity.id}_${proposal.talentId}`,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const acceptedProposal: OpportunityProposal = {
+          ...proposal,
+          status: 'accepted',
+          contractId,
+          updatedAt: now,
+        };
+        const updatedOpportunity: Opportunity = {
+          ...opportunity,
+          status: 'in_progress',
+          selectedProposalId: proposal.id,
+          contractId,
+          updatedAt: now,
+        };
+
+        // A previously accepted competitor indicates inconsistent state; fail closed.
+        if (proposalsSnapshot.docs.some((snapshot) =>
+          snapshot.id !== proposalId && snapshot.data().status === 'accepted'
+        )) {
+          const error: any = new Error('Another proposal is already marked accepted. Please contact support.');
+          error.statusCode = 409;
+          throw error;
+        }
+
+        transaction.create(contractRef, contract);
+        transaction.update(targetSnapshot.ref, { status: 'accepted', contractId, updatedAt: now });
+        for (const otherSnapshot of proposalsSnapshot.docs) {
+          if (otherSnapshot.id === proposalId) continue;
+          const other = otherSnapshot.data() as OpportunityProposal;
+          if (!['withdrawn', 'rejected'].includes(other.status)) {
+            transaction.update(otherSnapshot.ref, {
+              status: 'rejected',
+              clientFeedback: 'Another proposal was accepted for this opportunity.',
+              updatedAt: now,
+            });
+          }
+        }
+        transaction.update(opportunityRef, {
+          status: 'in_progress',
+          selectedProposalId: proposal.id,
+          contractId,
+          updatedAt: now,
+        });
+        return { contract, proposal: acceptedProposal, opportunity: updatedOpportunity };
+      });
+
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      if (statusCode === 500) console.error('[Proposal Acceptance] Atomic award failed:', err);
+      return res.status(statusCode).json({ error: err?.message || 'Failed to accept proposal.' });
+    }
   });
 
   // Firebase-native email verification. Numeric OTPs are never proof of email ownership.
