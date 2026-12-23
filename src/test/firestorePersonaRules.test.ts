@@ -35,6 +35,15 @@ describe('Firestore persona and organization authorization invariants', () => {
     expect(rules).toContain("hasPersona('partner')"); 
   });
 
+  it('requires proposals to target the actual creator of an open, unawarded opportunity', () => {
+    expect(rules).toContain('function isOpenOpportunityForProposal()');
+    expect(rules).toContain('opportunity.status == \'open\'');
+    expect(rules).toContain('opportunity.creatorId == incoming().creatorId');
+    expect(rules).toContain('opportunity.selectedProposalId == null');
+    expect(rules).toContain('opportunity.contractId == null');
+    expect(rules).toContain('isOpenOpportunityForProposal()');
+  });
+
   it('protects final handover and contract completion from direct client writes', () => {
     expect(rules).toContain("!request.resource.data.diff(resource.data).affectedKeys().hasAny(['finalHandover', 'completedAt'])");
     expect(rules).toContain("incoming().status != 'completed' || existing().status == 'completed'");
