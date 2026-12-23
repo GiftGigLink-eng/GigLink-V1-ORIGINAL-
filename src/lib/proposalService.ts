@@ -653,7 +653,11 @@ export async function acceptOpportunityProposal(params: {
 
     // Atomic commit: contract, accepted winner, rejected competitors, and award lock.
     transaction.set(contractRef, contract);
-    transaction.update(targetDoc.ref, acceptedProposal);
+    transaction.update(targetDoc.ref, {
+      status: 'accepted',
+      contractId,
+      updatedAt: now,
+    });
     for (const otherDoc of proposalDocs) {
       if (!otherDoc.exists() || otherDoc.id === proposalId) continue;
       const other = otherDoc.data() as OpportunityProposal;
