@@ -616,6 +616,17 @@ service cloud.firestore {
         );
       }
 
+      function isOpenOpportunityForProposal() {
+        let opportunityPath = /databases/$(database)/documents/opportunities/$(incoming().opportunityId);
+        let opportunityExists = exists(opportunityPath);
+        let opportunity = get(opportunityPath).data;
+        return opportunityExists &&
+          opportunity.status == 'open' &&
+          opportunity.creatorId == incoming().creatorId &&
+          (!('selectedProposalId' in opportunity) || opportunity.selectedProposalId == null) &&
+          (!('contractId' in opportunity) || opportunity.contractId == null);
+      }
+
       // Read: Strictly confidential to submitting talent, opportunity creator, org admin, or platform admin
       allow get: if isSignedIn() && (
         resource.data.talentId == request.auth.uid ||
@@ -636,6 +647,7 @@ service cloud.firestore {
                        proposalId == 'prop_' + incoming().opportunityId + '_' + request.auth.uid &&
                        incoming().talentId == request.auth.uid &&
                        incoming().creatorId != request.auth.uid &&
+                       isOpenOpportunityForProposal() &&
                        incoming().status == 'submitted' &&
                        (!('clientFeedback' in incoming()) || incoming().clientFeedback == null) &&
                        (!('contractId' in incoming()) || incoming().contractId == null) &&
