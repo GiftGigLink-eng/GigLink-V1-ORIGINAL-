@@ -33,6 +33,26 @@ describe('server-authoritative proposal award transaction', () => {
     expect(server).toContain('if (!current.creatorAcceptance?.accepted || !current.talentAcceptance?.accepted)');
   });
 
+
+  it('submits and accepts final handover through server-authoritative transactions', () => {
+    expect(server).toContain("app.post('/api/contracts/:contractId/final-handover/submit', requirePaymentAuth");
+    expect(server).toContain("app.post('/api/contracts/:contractId/final-handover/accept', requirePaymentAuth");
+    expect(server).toContain("current.finalHandover.submittedBy !== current.talentId");
+    expect(server).toContain("status: 'completed'");
+    expect(server).toContain("transaction.get(orgRef)");
+  });
+
+  it('does not write final handover or completion directly from the browser', () => {
+    const handoverFunctions = contractClient.slice(
+      contractClient.indexOf('export async function submitFinalHandover('),
+      contractClient.indexOf('// =========================================================================\\n// PHASE 3: CONTRACT AMENDMENTS')
+    );
+    expect(handoverFunctions).toContain('/final-handover/submit');
+    expect(handoverFunctions).toContain('/final-handover/accept');
+    expect(handoverFunctions).toContain('postApi');
+    expect(handoverFunctions).not.toContain('persistContract(');
+  });
+
   it('does not persist contract signatures directly from the browser', () => {
     const acceptanceFunction = contractClient.slice(
       contractClient.indexOf('export async function acceptContract('),
