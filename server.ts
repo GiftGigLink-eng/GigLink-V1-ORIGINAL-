@@ -663,6 +663,141 @@ async function startServer() {
     }
   });
 
+
+  // Server-authoritative dual-party signature. A transaction prevents simultaneous
+  // Client and Learner/Partner signatures from overwriting each other.
+  app.post('/api/contracts/:contractId/acceptance', requirePaymentAuth, async (req: Request, res: Response) => {
+    try {
+      const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const contractId = typeof req.params.contractId === 'string' ? req.params.contractId.trim() : '';
+      const signedName = typeof req.body?.signedName === 'string' ? req.body.signedName.trim().slice(0, 120) : '';
+      if (!contractId) return res.status(400).json({ error: 'A contract ID is required.' });
+
+      const adminDb = getAdminFirestore();
+      const contractRef = adminDb.collection('contracts').doc(contractId);
+      const now = new Date().toISOString();
+      const updatedContract = await adminDb.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(contractRef);
+        if (!snapshot.exists) {
+          const error: any = new Error('Contract not found.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const current = snapshot.data() as GigLinkContract;
+        const isCreator = current.creatorId === callerUid;
+        const isTalent = current.talentId === callerUid;
+        if (!isCreator && !isTalent) {
+          const error: any = new Error('Unauthorized: Only the designated contract parties may sign.');
+          error.statusCode = 403;
+          throw error;
+        }
+        if (current.status === 'completed' || current.status === 'cancelled') {
+          const error: any = new Error(`Cannot sign a contract in '${current.status}' status.`);
+          error.statusCode = 409;
+          throw error;
+        }
+
+        const ownAcceptance = isCreator ? current.creatorAcceptance : current.talentAcceptance;
+        if (ownAcceptance?.accepted) return current;
+
+        const acceptance = {
+          accepted: true,
+          acceptedAt: now,
+          acceptedByUserId: callerUid,
+          signedName: signedName || (isCreator ? current.creatorName || 'Client' : current.talentName || 'Talent'),
+        };
+        const creatorAcceptance = isCreator ? acceptance : current.creatorAcceptance;
+        const talentAcceptance = isTalent ? acceptance : current.talentAcceptance;
+        const bothAccepted = Boolean(creatorAcceptance?.accepted && talentAcceptance?.accepted);
+        const next = {
+          ...current,
+          creatorAcceptance,
+          talentAcceptance,
+          status: bothAccepted ? 'active' : 'pending_acceptance',
+          scopeLock: {
+            ...current.scopeLock,
+            lockedAt: bothAccepted ? current.scopeLock.lockedAt || now : current.scopeLock.lockedAt || null,
+          },
+          activatedAt: bothAccepted ? current.activatedAt || now : current.activatedAt || null,
+          updatedAt: now,
+        } as GigLinkContract;
+
+        transaction.update(contractRef, {
+          creatorAcceptance,
+          talentAcceptance,
+          status: next.status,
+          scopeLock: next.scopeLock,
+          activatedAt: next.activatedAt,
+          updatedAt: now,
+        });
+        return next;
+      });
+      return res.json({ success: true, contract: updatedContract });
+    } catch (err: any) {
+      const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      if (statusCode === 500) console.error('[Contract Acceptance] Signature transaction failed:', err);
+      return res.status(statusCode).json({ error: err?.message || 'Failed to record contract signature.' });
+    }
+  });
+
+  // Idempotent activation endpoint for legacy contracts whose two signatures
+  // already exist but whose status was not advanced at signature time.
+  app.post('/api/contracts/:contractId/activate', requirePaymentAuth, async (req: Request, res: Response) => {
+    try {
+      const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const contractId = typeof req.params.contractId === 'string' ? req.params.contractId.trim() : '';
+      if (!contractId) return res.status(400).json({ error: 'A contract ID is required.' });
+
+      const adminDb = getAdminFirestore();
+      const contractRef = adminDb.collection('contracts').doc(contractId);
+      const now = new Date().toISOString();
+      const updatedContract = await adminDb.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(contractRef);
+        if (!snapshot.exists) {
+          const error: any = new Error('Contract not found.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const current = snapshot.data() as GigLinkContract;
+        if (current.creatorId !== callerUid && current.talentId !== callerUid) {
+          const error: any = new Error('Unauthorized: Only contract parties can activate the contract.');
+          error.statusCode = 403;
+          throw error;
+        }
+        if (current.status === 'active') return current;
+        if (current.status === 'completed' || current.status === 'cancelled') {
+          const error: any = new Error(`Cannot activate a contract in '${current.status}' status.`);
+          error.statusCode = 409;
+          throw error;
+        }
+        if (!current.creatorAcceptance?.accepted || !current.talentAcceptance?.accepted) {
+          const error: any = new Error('Contract cannot become active until both parties have accepted the terms.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const next = {
+          ...current,
+          status: 'active',
+          scopeLock: { ...current.scopeLock, lockedAt: current.scopeLock.lockedAt || now },
+          activatedAt: current.activatedAt || now,
+          updatedAt: now,
+        } as GigLinkContract;
+        transaction.update(contractRef, {
+          status: 'active',
+          scopeLock: next.scopeLock,
+          activatedAt: next.activatedAt,
+          updatedAt: now,
+        });
+        return next;
+      });
+      return res.json({ success: true, contract: updatedContract });
+    } catch (err: any) {
+      const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      if (statusCode === 500) console.error('[Contract Activation] Transaction failed:', err);
+      return res.status(statusCode).json({ error: err?.message || 'Failed to activate contract.' });
+    }
+  });
+
   // Firebase-native email verification. Numeric OTPs are never proof of email ownership.
   app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
     try {
