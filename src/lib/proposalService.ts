@@ -5,6 +5,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  runTransaction,
   query,
   where,
   limit,
@@ -499,57 +500,70 @@ export async function acceptOpportunityProposal(params: {
   proposal: OpportunityProposal;
   opportunity: Opportunity;
 }> {
-  const { opportunityId, proposalId, creatorUserId, userIsOrgAdmin = false, isAdmin = false } = params;
+  const { opportunityId, proposalId, creatorUserId } = params;
 
-  return await runWithLock(`opp_${opportunityId}`, async () => {
-    // 1. Authoritative check: Opportunity must exist
-    const opportunity = await getOpportunityById(opportunityId);
-    if (!opportunity) {
-      throw new Error(`Opportunity '${opportunityId}' not found.`);
+  // Never trust caller-supplied admin booleans for a privileged hiring action.
+  if (!auth.currentUser || auth.currentUser.uid !== creatorUserId) {
+    throw new Error('Unauthorized: Only the signed-in opportunity owner can accept a proposal.');
+  }
+
+  const opportunityRef = doc(db, 'opportunities', opportunityId);
+  const proposalsQuery = query(collection(db, 'proposals'), where('opportunityId', '==', opportunityId));
+
+  return await runTransaction(db, async (transaction) => {
+    // Read all affected documents before writing. Concurrent award attempts conflict
+    // on the opportunity document and are retried against its latest state.
+    const [opportunitySnap, proposalsSnap] = await Promise.all([
+      transaction.get(opportunityRef),
+      transaction.get(proposalsQuery),
+    ]);
+
+    if (!opportunitySnap.exists()) throw new Error(`Opportunity '${opportunityId}' not found.`);
+    const opportunity = opportunitySnap.data() as Opportunity;
+    if (opportunity.creatorId !== creatorUserId) {
+      throw new Error('Unauthorized: You do not own this opportunity.');
+    }
+    if (
+      opportunity.selectedProposalId ||
+      !['open', 'published', 'in_review'].includes(opportunity.status)
+    ) {
+      throw new Error('This opportunity has already been awarded or is no longer accepting proposals.');
     }
 
-    // 2. Authorization check: Must be creator or authorized admin
-    const isAuthorizedCreator = opportunity.creatorId === creatorUserId || userIsOrgAdmin || isAdmin;
-    if (!isAuthorizedCreator) {
-      throw new Error('Unauthorized: Only the opportunity creator or organization admin can accept a proposal.');
-    }
+    const proposalDocs = proposalsSnap.docs;
+    const targetDoc = proposalDocs.find((snapshot) => snapshot.id === proposalId);
+    if (!targetDoc) throw new Error(`Proposal '${proposalId}' was not found for this opportunity.`);
 
-    // 3. Invariant: Opportunity must not already have an awarded proposal
-    if (opportunity.selectedProposalId || (opportunity.status !== 'open' && opportunity.status !== 'published' && opportunity.status !== 'in_review')) {
-      throw new Error(
-        `Cannot accept proposal: Opportunity status is '${opportunity.status}' and already awarded or closed.`
-      );
+    const proposal = targetDoc.data() as OpportunityProposal;
+    if (
+      proposal.id !== proposalId ||
+      proposal.opportunityId !== opportunityId ||
+      proposal.creatorId !== opportunity.creatorId
+    ) {
+      throw new Error('Proposal does not belong to this opportunity.');
     }
-
-    // 4. Authoritative check: Proposal must exist and belong to this opportunity
-    const proposal = await getProposalById(proposalId, creatorUserId, userIsOrgAdmin, isAdmin);
-    if (!proposal) {
-      throw new Error(`Proposal '${proposalId}' not found.`);
-    }
-
-    if (proposal.opportunityId !== opportunity.id) {
-      throw new Error(`Proposal mismatch: Proposal '${proposalId}' does not belong to opportunity '${opportunity.id}'.`);
-    }
-
-    // 5. Invariant: Proposal must be in an acceptable status
-    if (proposal.status !== 'submitted' && proposal.status !== 'under_review' && proposal.status !== 'shortlisted') {
-      throw new Error(`Cannot accept proposal: Proposal status is '${proposal.status}' (must be submitted/under_review/shortlisted).`);
+    if (!['submitted', 'under_review', 'shortlisted'].includes(proposal.status)) {
+      throw new Error(`Cannot accept a proposal in status '${proposal.status}'.`);
     }
 
     const now = new Date().toISOString();
     const contractId = getCanonicalContractId(opportunity.id, proposal.talentId);
+    const contractRef = doc(db, 'contracts', contractId);
+    const existingContract = await transaction.get(contractRef);
+    if (existingContract.exists()) {
+      throw new Error('A contract already exists for this opportunity and talent. Review it before retrying.');
+    }
 
-    // 6. Convert proposed milestones to Phase 1-2 ContractMilestone[]
-    const contractMilestones: ContractMilestone[] = proposal.proposedMilestones.map((pm, idx) => ({
-      id: `m_${contractId}_${idx + 1}`,
+    const milestones: ContractMilestone[] = proposal.proposedMilestones.map((item, index) => ({
+      id: `m_${contractId}_${index + 1}`,
       contractId,
-      title: pm.title,
-      description: pm.description,
-      deliverables: pm.deliverables && pm.deliverables.length > 0 ? pm.deliverables : [pm.title],
-      amount: pm.amountUSD,
+      title: item.title,
+      description: item.description,
+      deliverables: item.deliverables?.length ? item.deliverables : [item.title],
+      amount: item.amountUSD,
       currency: opportunity.currency || 'USD',
       dueDate: null,
-      status: idx === 0 ? 'in_progress' : 'pending',
+      status: index === 0 ? 'in_progress' : 'pending',
       reviewState: 'pending_submission',
       revisionAllowance: 2,
       revisionCount: 0,
@@ -563,25 +577,25 @@ export async function acceptOpportunityProposal(params: {
       updatedAt: now,
     }));
 
-    // 7. Form Phase 1 Scope Lock
     const scopeLock: ContractScopeLock = {
       title: opportunity.title,
       description: proposal.coverLetter || opportunity.description,
-      inclusions: proposal.proposedMilestones.map((m) => m.title),
+      inclusions: proposal.proposedMilestones.map((item) => item.title),
       exclusions: [
         'Unapproved out-of-scope feature requests',
         'Third-party software or licensing costs without prior written consent',
       ],
-      deliverables: proposal.proposedMilestones.flatMap((m) => (m.deliverables && m.deliverables.length > 0 ? m.deliverables : [m.title])),
+      deliverables: proposal.proposedMilestones.flatMap((item) =>
+        item.deliverables?.length ? item.deliverables : [item.title]
+      ),
       totalAmount: proposal.proposedTotalUSD,
       currency: opportunity.currency || 'USD',
       deadline: opportunity.deadline || null,
       revisionAllowance: 2,
-      lockedAt: null, // Locks only upon mutual Phase 1 activation!
+      lockedAt: null,
     };
 
-    // 8. Form the standard Phase 1 GigLinkContract (DRAFT status)
-    const newContract: GigLinkContract = {
+    const contract: GigLinkContract = {
       id: contractId,
       opportunityId: opportunity.id,
       opportunityTitle: opportunity.title,
@@ -593,11 +607,11 @@ export async function acceptOpportunityProposal(params: {
       talentName: proposal.talentDisplayName || 'Talent',
       talentEmail: proposal.talentEmail,
       organizationId: opportunity.organizationId || null,
-      status: 'draft', // Critical invariant: Starts in draft state requiring mutual signing
+      status: 'draft',
       version: 1,
       scopeLock,
       originalScope: { ...scopeLock },
-      milestones: contractMilestones,
+      milestones,
       changeRequests: [],
       amendmentHistory: [],
       creatorAcceptance: {
@@ -617,50 +631,42 @@ export async function acceptOpportunityProposal(params: {
       updatedAt: now,
     };
 
-    // Persist draft contract
-    await persistContract(newContract);
-
-    // 9. Update accepted proposal
     const acceptedProposal: OpportunityProposal = {
       ...proposal,
       status: 'accepted',
-      contractId: newContract.id,
+      contractId,
       updatedAt: now,
     };
-    await persistProposal(acceptedProposal);
-
-    // 10. Reject all competing proposals for this opportunity
-    const allProposals = await getProposalsForOpportunity(opportunity.id, creatorUserId, userIsOrgAdmin, isAdmin);
-    for (const otherProp of allProposals) {
-      if (otherProp.id !== proposal.id && otherProp.status !== 'withdrawn' && otherProp.status !== 'rejected') {
-        const rejectedProp: OpportunityProposal = {
-          ...otherProp,
-          status: 'rejected',
-          clientFeedback: 'Another proposal was accepted for this opportunity.',
-          updatedAt: now,
-        };
-        await persistProposal(rejectedProp);
-      }
-    }
-
-    // 11. Update opportunity status to 'in_progress' and lock selectedProposalId
-    const updatedOpp: Opportunity = {
+    const updatedOpportunity: Opportunity = {
       ...opportunity,
       status: 'in_progress',
       selectedProposalId: proposal.id,
-      contractId: newContract.id,
+      contractId,
       updatedAt: now,
     };
-    await updateOpportunity(opportunity.id, opportunity, {
+
+    // Atomic commit: contract, accepted winner, rejected competitors, and award lock.
+    transaction.set(contractRef, contract);
+    transaction.update(targetDoc.ref, acceptedProposal);
+    for (const otherDoc of proposalDocs) {
+      if (otherDoc.id === proposalId) continue;
+      const other = otherDoc.data() as OpportunityProposal;
+      if (!['withdrawn', 'rejected'].includes(other.status)) {
+        transaction.update(otherDoc.ref, {
+          ...other,
+          status: 'rejected',
+          clientFeedback: 'Another proposal was accepted for this opportunity.',
+          updatedAt: now,
+        });
+      }
+    }
+    transaction.update(opportunityRef, {
       status: 'in_progress',
       selectedProposalId: proposal.id,
-      contractId: newContract.id,
+      contractId,
+      updatedAt: now,
     });
 
-    return {
-      contract: newContract,
-      proposal: acceptedProposal,
-      opportunity: updatedOpp,
-    };
+    return { contract, proposal: acceptedProposal, opportunity: updatedOpportunity };
   });
 }
