@@ -1358,86 +1358,38 @@ export async function submitFinalHandover(params: {
   };
 }): Promise<GigLinkContract> {
   const { contractId, talentUserId, handover } = params;
-
-  const contract = await getContract(contractId);
-  if (!contract) {
-    throw new Error(`Contract ${contractId} not found.`);
+  if (!auth.currentUser || auth.currentUser.uid !== talentUserId) {
+    throw new Error('Unauthorized: The signed-in account must match the assigned talent.');
   }
-
-  const check = canSubmitFinalHandover(contract, talentUserId);
-  if (!check.allowed) {
-    throw new Error(check.reason || 'Unauthorized final handover submission.');
-  }
-
-  if (!handover.finalNotes || handover.finalNotes.trim().length === 0) {
-    throw new Error('Final handover summary notes are required.');
-  }
-
-  const now = new Date().toISOString();
-
-  const finalHandoverData: ContractFinalHandover = {
-    finalProjectUrl: handover.finalProjectUrl?.trim() || undefined,
-    repoUrl: handover.repoUrl?.trim() || undefined,
-    documentationUrl: handover.documentationUrl?.trim() || undefined,
-    credentialsHandoverConfirmed: !!handover.credentialsHandoverConfirmed,
-    finalNotes: handover.finalNotes.trim(),
-    assetLinks: handover.assetLinks || [],
-    submittedBy: talentUserId,
-    submittedAt: now,
-    acceptedBy: null,
-    acceptedAt: null,
-    status: 'submitted',
-  };
-
-  const updatedContract: GigLinkContract = {
-    ...contract,
-    finalHandover: finalHandoverData,
-    updatedAt: now,
-  };
-
-  await persistContract(updatedContract);
-  return updatedContract;
+  const result = await postApi<{ success: boolean; contract: GigLinkContract }>(
+    `/api/contracts/${encodeURIComponent(contractId)}/final-handover/submit`,
+    handover
+  );
+  if (!result?.contract) throw new Error('The contract service returned no updated final handover.');
+  setContractInStore(result.contract);
+  return result.contract;
 }
 
 /**
- * Creator accepts final handover, which officially marks the contract and project as completed.
+ * Client or verified Organization Admin accepts final handover and completes the project.
+ * Authorization and completion invariants are enforced by the server transaction.
  */
 export async function acceptFinalHandover(params: {
   contractId: string;
   reviewerUserId: string;
   userIsOrgAdmin?: boolean;
 }): Promise<GigLinkContract> {
-  const { contractId, reviewerUserId, userIsOrgAdmin = false } = params;
-
-  const contract = await getContract(contractId);
-  if (!contract) {
-    throw new Error(`Contract ${contractId} not found.`);
+  const { contractId, reviewerUserId } = params;
+  if (!auth.currentUser || auth.currentUser.uid !== reviewerUserId) {
+    throw new Error('Unauthorized: The signed-in account must match the handover reviewer.');
   }
-
-  const check = canAcceptFinalHandover(contract, reviewerUserId, userIsOrgAdmin);
-  if (!check.allowed) {
-    throw new Error(check.reason || 'Unauthorized final handover acceptance.');
-  }
-
-  const now = new Date().toISOString();
-
-  const finalHandover: ContractFinalHandover = {
-    ...contract.finalHandover!,
-    acceptedBy: reviewerUserId,
-    acceptedAt: now,
-    status: 'accepted',
-  };
-
-  const updatedContract: GigLinkContract = {
-    ...contract,
-    status: 'completed',
-    finalHandover,
-    completedAt: now,
-    updatedAt: now,
-  };
-
-  await persistContract(updatedContract);
-  return updatedContract;
+  const result = await postApi<{ success: boolean; contract: GigLinkContract }>(
+    `/api/contracts/${encodeURIComponent(contractId)}/final-handover/accept`,
+    {}
+  );
+  if (!result?.contract) throw new Error('The contract service returned no completed contract.');
+  setContractInStore(result.contract);
+  return result.contract;
 }
 
 // =========================================================================
