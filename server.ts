@@ -52,6 +52,7 @@ import {
 } from './src/server/ceoMetricsService';
 import { recomputeAndSyncPublicTrustPassport } from './src/server/serverTrustScoreService';
 import { getAdminFirestore } from './src/server/firebaseAdmin';
+import { isOrganizationAdminMember } from './src/server/organizationAuthorization';
 import { buildSanitizedAiContext } from './src/server/aiContextBuilder';
 import { defaultIlAiService } from './src/server/aiService';
 import { IlAiGuidanceRequest } from './src/server/aiContextDTOs';
@@ -795,6 +796,180 @@ async function startServer() {
       const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
       if (statusCode === 500) console.error('[Contract Activation] Transaction failed:', err);
       return res.status(statusCode).json({ error: err?.message || 'Failed to activate contract.' });
+    }
+  });
+
+
+  // Server-authoritative final handover submission. Only the assigned talent may
+  // submit, and all milestone approvals are rechecked inside the same transaction.
+  app.post('/api/contracts/:contractId/final-handover/submit', requirePaymentAuth, async (req: Request, res: Response) => {
+    try {
+      const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const contractId = typeof req.params.contractId === 'string' ? req.params.contractId.trim() : '';
+      const body = req.body || {};
+      const finalNotes = typeof body.finalNotes === 'string' ? body.finalNotes.trim() : '';
+      if (!contractId) return res.status(400).json({ error: 'A contract ID is required.' });
+      if (finalNotes.length < 15 || finalNotes.length > 5000) {
+        return res.status(400).json({ error: 'Final handover notes must be between 15 and 5,000 characters.' });
+      }
+      if (typeof body.credentialsHandoverConfirmed !== 'boolean') {
+        return res.status(400).json({ error: 'Confirm whether credentials handover is complete or not applicable.' });
+      }
+      const cleanUrl = (value: unknown, field: string): string | undefined => {
+        if (value === undefined || value === null || value === '') return undefined;
+        if (typeof value !== 'string' || value.trim().length > 1000) {
+          const error: any = new Error(`Invalid ${field}: expected an HTTPS URL of at most 1,000 characters.`);
+          error.statusCode = 400;
+          throw error;
+        }
+        let parsed: URL;
+        try { parsed = new URL(value.trim()); } catch {
+          const error: any = new Error(`Invalid ${field}: malformed URL.`);
+          error.statusCode = 400;
+          throw error;
+        }
+        if (parsed.protocol !== 'https:') {
+          const error: any = new Error(`Invalid ${field}: only HTTPS URLs are allowed.`);
+          error.statusCode = 400;
+          throw error;
+        }
+        return value.trim();
+      };
+      const finalProjectUrl = cleanUrl(body.finalProjectUrl, 'finalProjectUrl');
+      const repoUrl = cleanUrl(body.repoUrl, 'repoUrl');
+      const documentationUrl = cleanUrl(body.documentationUrl, 'documentationUrl');
+      const assetLinksRaw = body.assetLinks === undefined ? [] : body.assetLinks;
+      if (!Array.isArray(assetLinksRaw) || assetLinksRaw.length > 10) {
+        return res.status(400).json({ error: 'assetLinks must contain no more than 10 HTTPS URLs.' });
+      }
+      const assetLinks = Array.from(new Set(assetLinksRaw.map((url: unknown, index: number) =>
+        cleanUrl(url, `assetLinks[${index}]`)!
+      )));
+      const adminDb = getAdminFirestore();
+      const contractRef = adminDb.collection('contracts').doc(contractId);
+      const now = new Date().toISOString();
+      const contract = await adminDb.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(contractRef);
+        if (!snapshot.exists) {
+          const error: any = new Error('Contract not found.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const current = snapshot.data() as GigLinkContract;
+        if (current.talentId !== callerUid) {
+          const error: any = new Error('Only the assigned talent may submit final handover.');
+          error.statusCode = 403;
+          throw error;
+        }
+        if (current.status !== 'active' || current.disputeStatus === 'open' || current.disputeStatus === 'under_admin_review') {
+          const error: any = new Error('Final handover requires an active contract with no open dispute.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const allApproved = current.milestones.length > 0 && current.milestones.every((milestone) =>
+          milestone.workState === 'approved' || milestone.reviewState === 'approved' || milestone.status === 'completed'
+        );
+        if (!allApproved) {
+          const error: any = new Error('All milestone deliverables must be approved before final handover.');
+          error.statusCode = 409;
+          throw error;
+        }
+        if (current.finalHandover?.status === 'accepted') {
+          const error: any = new Error('Final handover has already been accepted.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const finalHandover = {
+          finalProjectUrl,
+          repoUrl,
+          documentationUrl,
+          credentialsHandoverConfirmed: body.credentialsHandoverConfirmed,
+          finalNotes,
+          assetLinks,
+          submittedBy: callerUid,
+          submittedAt: now,
+          acceptedBy: null,
+          acceptedAt: null,
+          status: 'submitted' as const,
+        };
+        transaction.update(contractRef, { finalHandover, updatedAt: now });
+        return { ...current, finalHandover, updatedAt: now };
+      });
+      return res.json({ success: true, contract });
+    } catch (err: any) {
+      const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      if (statusCode === 500) console.error('[Final Handover] Submission failed:', err);
+      return res.status(statusCode).json({ error: err?.message || 'Failed to submit final handover.' });
+    }
+  });
+
+  // Server-authoritative Client/verified-Organization-Admin acceptance. Completion
+  // and handover acceptance are committed together after rechecking all milestones.
+  app.post('/api/contracts/:contractId/final-handover/accept', requirePaymentAuth, async (req: Request, res: Response) => {
+    try {
+      const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const contractId = typeof req.params.contractId === 'string' ? req.params.contractId.trim() : '';
+      if (!contractId) return res.status(400).json({ error: 'A contract ID is required.' });
+      const adminDb = getAdminFirestore();
+      const contractRef = adminDb.collection('contracts').doc(contractId);
+      const now = new Date().toISOString();
+      const contract = await adminDb.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(contractRef);
+        if (!snapshot.exists) {
+          const error: any = new Error('Contract not found.');
+          error.statusCode = 404;
+          throw error;
+        }
+        const current = snapshot.data() as GigLinkContract;
+        let authorized = current.creatorId === callerUid;
+        if (!authorized && current.organizationId) {
+          const orgRef = adminDb.collection('organizations').doc(current.organizationId);
+          const orgSnapshot = await transaction.get(orgRef);
+          authorized = orgSnapshot.exists && isOrganizationAdminMember(callerUid, orgSnapshot.data());
+        }
+        if (!authorized) {
+          const error: any = new Error('Only the contract Client or a verified Organization Admin may accept final handover.');
+          error.statusCode = 403;
+          throw error;
+        }
+        if (current.status !== 'active' || current.disputeStatus === 'open' || current.disputeStatus === 'under_admin_review') {
+          const error: any = new Error('Final handover can only be accepted on an active contract with no open dispute.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const allApproved = current.milestones.length > 0 && current.milestones.every((milestone) =>
+          milestone.workState === 'approved' || milestone.reviewState === 'approved' || milestone.status === 'completed'
+        );
+        if (!allApproved) {
+          const error: any = new Error('All milestones must be approved before accepting final handover.');
+          error.statusCode = 409;
+          throw error;
+        }
+        if (!current.finalHandover || current.finalHandover.status !== 'submitted' ||
+            current.finalHandover.submittedBy !== current.talentId) {
+          const error: any = new Error('The assigned talent has not submitted a valid final handover.');
+          error.statusCode = 409;
+          throw error;
+        }
+        const finalHandover = {
+          ...current.finalHandover,
+          acceptedBy: callerUid,
+          acceptedAt: now,
+          status: 'accepted' as const,
+        };
+        transaction.update(contractRef, {
+          status: 'completed',
+          finalHandover,
+          completedAt: now,
+          updatedAt: now,
+        });
+        return { ...current, status: 'completed' as const, finalHandover, completedAt: now, updatedAt: now };
+      });
+      return res.json({ success: true, contract });
+    } catch (err: any) {
+      const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
+      if (statusCode === 500) console.error('[Final Handover] Acceptance failed:', err);
+      return res.status(statusCode).json({ error: err?.message || 'Failed to accept final handover.' });
     }
   });
 
