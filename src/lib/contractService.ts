@@ -481,38 +481,26 @@ export async function getContractsForUser(userId: string): Promise<GigLinkContra
     return await customContractReader(userId);
   }
 
+  // The overview must be based on a fresh authoritative Firestore read.
+  // Do not merge cached contracts into a failed query: doing so can present stale
+  // payment, milestone, or contract status as current.
   const results = new Map<string, GigLinkContract>();
+  const qCreator = query(collection(db, 'contracts'), where('creatorId', '==', userId));
+  const qTalent = query(collection(db, 'contracts'), where('talentId', '==', userId));
 
-  // Check in-memory
-  for (const contract of contractsStore.values()) {
-    if (contract.creatorId === userId || contract.talentId === userId) {
-      results.set(contract.id, contract);
-    }
-  }
+  const [snapCreator, snapTalent] = await Promise.all([getDocs(qCreator), getDocs(qTalent)]);
 
-  // Check Firestore
-  try {
-    const qCreator = query(collection(db, 'contracts'), where('creatorId', '==', userId));
-    const qTalent = query(collection(db, 'contracts'), where('talentId', '==', userId));
+  snapCreator.forEach((d) => {
+    const c = d.data() as GigLinkContract;
+    results.set(c.id, c);
+    contractsStore.set(c.id, c);
+  });
 
-    const [snapCreator, snapTalent] = await Promise.all([getDocs(qCreator), getDocs(qTalent)]);
-
-    snapCreator.forEach((d) => {
-      const c = d.data() as GigLinkContract;
-      results.set(c.id, c);
-      contractsStore.set(c.id, c);
-    });
-
-    snapTalent.forEach((d) => {
-      const c = d.data() as GigLinkContract;
-      results.set(c.id, c);
-      contractsStore.set(c.id, c);
-    });
-  } catch (err) {
-    if (results.size === 0) {
-      throw err;
-    }
-  }
+  snapTalent.forEach((d) => {
+    const c = d.data() as GigLinkContract;
+    results.set(c.id, c);
+    contractsStore.set(c.id, c);
+  });
 
   return Array.from(results.values());
 }
