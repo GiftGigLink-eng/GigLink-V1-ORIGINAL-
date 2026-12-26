@@ -418,11 +418,12 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           {contract.milestones.map((m, idx) => {
-            const isHeld = m.paymentState === 'held' || m.paymentState === 'refund_pending';
+            const isHeld = m.paymentState === 'held';
             const isPayoutPending = m.paymentState === 'release_pending' || m.paymentState === 'released' || m.paymentState === 'payout_pending';
             const isReleased = m.paymentState === 'paid_out';
             const isUnfunded = m.paymentState === 'unfunded' || m.paymentState === 'funding_pending' || m.paymentState === 'funding_failed';
-            const isRefunded = m.paymentState === 'refunded' || m.paymentState === 'refund_pending';
+            const isRefundPending = m.paymentState === 'refund_pending';
+            const isRefunded = m.paymentState === 'refunded';
             const isApproved = m.reviewState === 'approved' || m.status === 'completed';
             const isEligibleForRelease = m.paymentState === 'held' && isApproved;
             const feeInfo = calculatePlatformFee(m.amount);
@@ -450,7 +451,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
                           : isPayoutPending
                           ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300'
-                          : isHeld
+                          : isHeld || isRefundPending
                           ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
                           : isRefunded
                           ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400'
@@ -459,6 +460,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                     >
                       {isReleased && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
                       {isHeld && <Lock className="w-3 h-3 text-amber-600" />}
+                      {isRefundPending && <Clock className="w-3 h-3 text-amber-600" />}
                       {isPayoutPending && <Clock className="w-3 h-3 text-sky-600" />}
                       {isUnfunded && <AlertCircle className="w-3 h-3 text-rose-600" />}
                       <span>{m.paymentState}</span>
