@@ -224,11 +224,25 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
     });
   } catch (err: any) {
     if (err instanceof MilestoneLifecycleError && err.statusCode === 403) clientStartForbidden = true;
   }
   assert(clientStartForbidden, 'Client forbidden from starting work (Partner only)');
+
+  let learnerStartForbidden = false;
+  try {
+    await startMilestoneWork({
+      contractId: baseContract.id,
+      milestoneId: 'm1',
+      callerUid: 'partner_uid',
+      callerPrimaryPersona: 'learner',
+    });
+  } catch (err: any) {
+    if (err instanceof MilestoneLifecycleError && err.statusCode === 403) learnerStartForbidden = true;
+  }
+  assert(learnerStartForbidden, 'Learner identity cannot start work even when UID occupies the contract talent slot');
 
   // 2. Escrow check: Cannot start unfunded milestone
   let unfundedStartBlocked = false;
@@ -237,6 +251,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm2', // m2 is unfunded
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     });
   } catch (err: any) {
     if (err instanceof MilestoneLifecycleError && err.statusCode === 400) unfundedStartBlocked = true;
@@ -260,6 +275,7 @@ export async function runPhaseC2B1Tests() {
       contractId: contractM2Funded.id,
       milestoneId: 'm2',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     });
   } catch (err: any) {
     if (err instanceof MilestoneLifecycleError && err.statusCode === 400) m2PredecessorBlocked = true;
@@ -271,6 +287,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     idempotencyKey: 'idemp_start_m1_1',
   });
   assert(startResult.milestone.workState === 'in_progress', 'M1 workState transitioned to in_progress');
@@ -282,6 +299,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     idempotencyKey: 'idemp_start_m1_1',
   });
   assert(replayStart.milestone.workState === 'in_progress', 'Idempotent replay start succeeds');
@@ -298,12 +316,27 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       deliveryNote: 'Attempted submission by client on behalf of partner.',
     });
   } catch (err: any) {
     if (err instanceof MilestoneLifecycleError && err.statusCode === 403) clientSubmitForbidden = true;
   }
   assert(clientSubmitForbidden, 'Client forbidden from submitting milestone deliverables');
+
+  let learnerSubmitForbidden = false;
+  try {
+    await submitMilestoneDeliverable({
+      contractId: baseContract.id,
+      milestoneId: 'm1',
+      callerUid: 'partner_uid',
+      callerPrimaryPersona: 'learner',
+      deliveryNote: 'Learner identity attempting a Partner-only deliverable submission.',
+    });
+  } catch (err: any) {
+    if (err instanceof MilestoneLifecycleError && err.statusCode === 403) learnerSubmitForbidden = true;
+  }
+  assert(learnerSubmitForbidden, 'Learner identity cannot submit deliverables even when UID occupies the contract talent slot');
 
   // 2. Note length validation: at least 15 chars
   let shortNoteBlocked = false;
@@ -312,6 +345,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Done.', // Too short
     });
   } catch (err: any) {
@@ -324,6 +358,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     deliveryNote: 'Complete API documentation and Postman collections submitted for review.',
     demoUrl: 'https://api-demo.giglink.test',
     repoUrl: 'https://github.com/giglink/spec',
@@ -351,6 +386,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     deliveryNote: 'Complete API documentation and Postman collections submitted for review.',
     demoUrl: 'https://api-demo.giglink.test',
     repoUrl: 'https://github.com/giglink/spec',
@@ -365,6 +401,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Completely different delivery payload with the exact same key.',
       idempotencyKey: 'idemp_sub_m1_v1',
     });
@@ -385,6 +422,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       decision: 'approved',
     });
   } catch (err: any) {
@@ -397,6 +435,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
     decision: 'revision_requested',
     feedback: 'Please add OpenAPI JSON schema export in addition to markdown docs.',
     idempotencyKey: 'idemp_rev1_m1',
@@ -412,6 +451,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     deliveryNote: 'Added OpenAPI 3.1 JSON export schemas to docs folder as requested.',
     idempotencyKey: 'idemp_sub_m1_v2',
   });
@@ -425,6 +465,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
     decision: 'approved',
     feedback: 'OpenAPI schemas look comprehensive. Great work!',
     idempotencyKey: 'idemp_appr_m1',
@@ -460,6 +501,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Attempted submission on already approved milestone.',
     });
   } catch (err: any) {
@@ -521,6 +563,7 @@ export async function runPhaseC2B1Tests() {
     contractId: contractWithFundedM2.id,
     milestoneId: 'pm1',
     callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
     decision: 'approved',
   });
 
@@ -576,6 +619,7 @@ export async function runPhaseC2B1Tests() {
       contractId: contractMaxRevisions.id,
       milestoneId: 'rm1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Requesting yet another revision after allowance is exhausted.',
     });
@@ -632,6 +676,7 @@ export async function runPhaseC2B1Tests() {
       contractId: contractDisputed.id,
       milestoneId: 'dm1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       decision: 'approved',
     });
   } catch (err: any) {
@@ -727,11 +772,13 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentStartContract.id,
       milestoneId: 'c_start_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     }),
     startMilestoneWork({
       contractId: concurrentStartContract.id,
       milestoneId: 'c_start_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     }),
   ]);
 
@@ -761,12 +808,14 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentSubmitContract.id,
       milestoneId: 'c_sub_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'First concurrent submission payload version.',
     }),
     submitMilestoneDeliverable({
       contractId: concurrentSubmitContract.id,
       milestoneId: 'c_sub_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Second concurrent submission payload version.',
     }),
   ]);
@@ -809,6 +858,7 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentReviewContract.id,
       milestoneId: 'c_rev_m1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       decision: 'approved',
       feedback: 'First approval decision.',
     }),
@@ -816,6 +866,7 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentReviewContract.id,
       milestoneId: 'c_rev_m1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Second revision decision arriving concurrently.',
     }),
@@ -853,6 +904,7 @@ export async function runPhaseC2B1Tests() {
       contractId: idempContract.id,
       milestoneId: 'idemp_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Identical deliverable submission with shared idempotency key.',
       idempotencyKey: sharedIdempKey,
     }),
@@ -860,6 +912,7 @@ export async function runPhaseC2B1Tests() {
       contractId: idempContract.id,
       milestoneId: 'idemp_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Identical deliverable submission with shared idempotency key.',
       idempotencyKey: sharedIdempKey,
     }),
@@ -881,6 +934,7 @@ export async function runPhaseC2B1Tests() {
       contractId: idempContract.id,
       milestoneId: 'idemp_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Materially different payload using the exact same idempotency key.',
       idempotencyKey: sharedIdempKey,
     });
@@ -979,6 +1033,7 @@ export async function runPhaseC2B1Tests() {
       contractId: approvedContract.id,
       milestoneId: 'term_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
     });
   } catch (err: any) {
     if (err instanceof InvalidWorkStateTransitionError || err instanceof MilestoneLifecycleError) approvedStartBlocked = true;
@@ -991,6 +1046,7 @@ export async function runPhaseC2B1Tests() {
       contractId: approvedContract.id,
       milestoneId: 'term_m1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Post approval deliverable submission attempt.',
     });
   } catch (err: any) {
@@ -1004,6 +1060,7 @@ export async function runPhaseC2B1Tests() {
       contractId: approvedContract.id,
       milestoneId: 'term_m1',
       callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Attempting revision on approved milestone.',
     });
@@ -1046,6 +1103,7 @@ export async function runPhaseC2B1Tests() {
     contractId: paymentSepContract.id,
     milestoneId: 'sep_m1',
     callerUid: 'client_uid',
+      callerPrimaryPersona: 'client',
     decision: 'approved',
     feedback: 'Approved without releasing payment.',
   });
