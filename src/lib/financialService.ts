@@ -46,6 +46,7 @@ export function deriveContractFinancialSummary(
   
   let totalFunded = 0;
   let totalReleased = 0;
+  let totalPayoutPending = 0;
   let totalHeldInEscrow = 0;
   let totalUnfunded = 0;
   let totalRefunded = 0;
@@ -56,20 +57,26 @@ export function deriveContractFinancialSummary(
 
   for (const m of milestones) {
     const amount = Number(m.amount) || 0;
-    const fundedAmount = Number(m.fundedAmount ?? (m.paymentState === 'held' || m.paymentState === 'released' ? amount : 0));
+    const fundedStates = ['held', 'release_pending', 'released', 'payout_pending', 'paid_out', 'refund_pending'];
+    const fundedAmount = Number(m.fundedAmount ?? (fundedStates.includes(m.paymentState) ? amount : 0));
     
     // Check if additional funding is required (e.g. after budget amendment)
     if (m.requiredFundingAmount && m.requiredFundingAmount > fundedAmount) {
       hasAdditionalFundingRequired = true;
     }
 
-    if (m.paymentState === 'released' || m.paymentState === 'payout_pending' || m.paymentState === 'paid_out') {
+    if (m.paymentState === 'paid_out') {
+      // Only provider-confirmed PAID_OUT counts as settled earnings.
       totalReleased += amount;
       totalFunded += amount;
       const { platformFeeAmount, netTalentAmount } = calculatePlatformFee(amount);
       totalPlatformFees += platformFeeAmount;
       netTalentEarned += netTalentAmount;
-    } else if (m.paymentState === 'held' || m.paymentState === 'release_pending' || m.paymentState === 'refund_pending') {
+    } else if (m.paymentState === 'release_pending' || m.paymentState === 'released' || m.paymentState === 'payout_pending') {
+      // A reserved/initiated transfer is not settled until the provider confirms it.
+      totalPayoutPending += amount;
+      totalFunded += amount;
+    } else if (m.paymentState === 'held' || m.paymentState === 'refund_pending') {
       totalHeldInEscrow += amount;
       totalFunded += amount;
     } else if (m.paymentState === 'refunded') {
@@ -84,12 +91,13 @@ export function deriveContractFinancialSummary(
   }
 
   const isFullyFunded = totalUnfunded === 0 && totalFunded >= totalContractValue;
-  const isFullySettled = totalUnfunded === 0 && totalHeldInEscrow === 0 && (totalReleased + totalRefunded) >= totalContractValue;
+  const isFullySettled = totalUnfunded === 0 && totalHeldInEscrow === 0 && totalPayoutPending === 0 && (totalReleased + totalRefunded) >= totalContractValue;
 
   return {
     totalContractValue,
     totalFunded,
     totalReleased,
+    totalPayoutPending,
     totalHeldInEscrow,
     totalUnfunded,
     totalRefunded,
