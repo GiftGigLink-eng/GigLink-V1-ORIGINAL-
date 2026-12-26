@@ -147,6 +147,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'Comprehensive delivery note with illegal javascript URL payload.',
       demoUrl: 'javascript:void(0)',
     });
@@ -164,6 +165,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'Comprehensive delivery note with unencrypted HTTP repo link.',
       repoUrl: 'http://github.com/insecure/repo',
     });
@@ -186,6 +188,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'Too short note',
     });
   } catch (err: any) {
@@ -201,6 +204,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'A'.repeat(5001),
     });
   } catch (err: any) {
@@ -229,6 +233,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'Deliverable note with eleven additional links exceeding boundary limit.',
       additionalLinks: elevenLinks,
     });
@@ -246,6 +251,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
       deliveryNote: 'Deliverable note with eleven evidence file references.',
       evidenceFiles: elevenFiles,
     });
@@ -266,6 +272,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
     deliveryNote: 'First authoritative version delivery note for full testing.',
     demoUrl: 'https://demo.giglink.test/v1',
     repoUrl: 'https://github.com/giglink/c2b2-repo',
@@ -361,6 +368,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
     deliveryNote: 'Version 2: Added pagination controls and comprehensive Vitest suite.',
     demoUrl: 'https://demo.giglink.test/v2',
     repoUrl: 'https://github.com/giglink/c2b2-repo/tree/v2',
@@ -391,6 +399,7 @@ export async function runPhaseC2B2Tests(): Promise<{ passed: number; total: numb
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
     deliveryNote: 'Version 3: Dark mode implementation complete with automated theme toggle tests.',
     demoUrl: 'https://demo.giglink.test/v3',
     repoUrl: 'https://github.com/giglink/c2b2-repo/tree/v3',
