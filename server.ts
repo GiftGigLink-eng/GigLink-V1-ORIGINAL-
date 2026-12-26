@@ -1648,10 +1648,18 @@ async function startServer() {
         return res.status(400).json({ error: 'Missing required parameters: contractId, milestoneId.' });
       }
 
+      // Read the immutable primary identity from the server-owned user profile.
+      // Never trust activePersona or a persona supplied by the client request.
+      const callerProfile = await getAdminFirestore().collection('users').doc(callerUid).get();
+      if (!callerProfile.exists || callerProfile.data()?.primaryPersona !== 'partner') {
+        return res.status(403).json({ error: 'Forbidden: Only accounts with the immutable Partner identity can start milestone work.' });
+      }
+
       const result = await startMilestoneWork({
         contractId,
         milestoneId,
         callerUid,
+        callerPrimaryPersona: 'partner',
         idempotencyKey,
       });
 
@@ -1688,10 +1696,18 @@ async function startServer() {
         return res.status(400).json({ error: 'Missing required parameters: contractId, milestoneId.' });
       }
 
+      // Read the immutable primary identity from the server-owned user profile.
+      // Never trust activePersona or a persona supplied by the client request.
+      const callerProfile = await getAdminFirestore().collection('users').doc(callerUid).get();
+      if (!callerProfile.exists || callerProfile.data()?.primaryPersona !== 'partner') {
+        return res.status(403).json({ error: 'Forbidden: Only accounts with the immutable Partner identity can submit milestone deliverables.' });
+      }
+
       const result = await serverSubmitDeliverable({
         contractId,
         milestoneId,
         callerUid,
+        callerPrimaryPersona: 'partner',
         deliveryNote,
         demoUrl,
         repoUrl,
