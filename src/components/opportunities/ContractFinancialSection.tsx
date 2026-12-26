@@ -173,12 +173,48 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
         throw new Error(data.error || 'Failed to release payment.');
       }
 
-      setActionSuccess(`Payment of $${milestone.amount} ${milestone.currency} released to talent.`);
+      const payoutIsPending = Boolean(data.pending) ||
+        ['release_pending', 'released', 'payout_pending'].includes(data.milestone?.paymentState);
+      setActionSuccess(
+        payoutIsPending
+          ? `Payout of ${milestone.amount} ${milestone.currency} has been initiated and is awaiting provider settlement confirmation.`
+          : `Payout of ${milestone.amount} ${milestone.currency} is confirmed as settled.`
+      );
       setReleaseModalMilestone(null);
-      onContractUpdated(data.contract);
+      if (data.contract) onContractUpdated(data.contract);
       await fetchLedger();
     } catch (err: any) {
       setActionError(err.message || 'Failed to release funds.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Client/Talent Action: Verify an initiated payout with the payment provider.
+  const handleReconcilePayout = async (milestone: ContractMilestone) => {
+    setActionError(null);
+    setActionSuccess(null);
+    setActionLoadingId(milestone.id);
+
+    try {
+      const data = await postApi('/api/payments/reconcile-payout', {
+        contractId: contract.id,
+        milestoneId: milestone.id,
+      });
+      if (!data.success) {
+        throw new Error(data.error || 'Unable to check payout status.');
+      }
+      if (data.contract) onContractUpdated(data.contract);
+      if (data.status === 'succeeded') {
+        setActionSuccess(`Provider confirmed the payout for "${milestone.title}".`);
+      } else if (data.status === 'failed') {
+        setActionError(`The provider confirmed that the payout for "${milestone.title}" failed. Please review the updated payment state before retrying.`);
+      } else {
+        setActionSuccess(`The payout for "${milestone.title}" is still awaiting provider confirmation.`);
+      }
+      await fetchLedger();
+    } catch (err: any) {
+      setActionError(err.message || 'Unable to check payout status.');
     } finally {
       setActionLoadingId(null);
     }
@@ -351,7 +387,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 space-y-1">
           <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider block flex items-center gap-1">
             <Unlock className="w-3 h-3" />
-            {isTalent ? 'Earned & Released' : 'Released to Talent'}
+            {isTalent ? 'Settled & Paid Out' : 'Paid Out to Talent'}
           </span>
           <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
             ${isTalent ? summary.netTalentEarned : summary.totalReleased} {summary.currency}
@@ -469,6 +505,19 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                     >
                       <Unlock className="w-3.5 h-3.5" />
                       <span>{isLoadingThis ? 'Releasing...' : 'Release Escrow to Talent'}</span>
+                    </button>
+                  )}
+
+                  {/* Participant: Reconcile an initiated payout; do not imply settlement until confirmed. */}
+                  {(isManager || isTalent) && isPayoutPending && (
+                    <button
+                      type="button"
+                      id={`reconcile-payout-btn-${m.id}`}
+                      disabled={isLoadingThis}
+                      onClick={() => handleReconcilePayout(m)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/30 disabled:opacity-50 transition-colors min-h-[38px]"
+                    >
+                      {isLoadingThis ? 'Checking...' : 'Check payout status'}
                     </button>
                   )}
 
