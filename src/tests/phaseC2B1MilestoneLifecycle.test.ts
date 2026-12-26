@@ -422,7 +422,6 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
-      callerPrimaryPersona: 'partner',
       decision: 'approved',
     });
   } catch (err: any) {
@@ -435,7 +434,6 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
     decision: 'revision_requested',
     feedback: 'Please add OpenAPI JSON schema export in addition to markdown docs.',
     idempotencyKey: 'idemp_rev1_m1',
@@ -451,7 +449,6 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
-      callerPrimaryPersona: 'partner',
     deliveryNote: 'Added OpenAPI 3.1 JSON export schemas to docs folder as requested.',
     idempotencyKey: 'idemp_sub_m1_v2',
   });
@@ -465,7 +462,6 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
     decision: 'approved',
     feedback: 'OpenAPI schemas look comprehensive. Great work!',
     idempotencyKey: 'idemp_appr_m1',
@@ -501,7 +497,6 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
-      callerPrimaryPersona: 'partner',
       deliveryNote: 'Attempted submission on already approved milestone.',
     });
   } catch (err: any) {
@@ -563,7 +558,6 @@ export async function runPhaseC2B1Tests() {
     contractId: contractWithFundedM2.id,
     milestoneId: 'pm1',
     callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
     decision: 'approved',
   });
 
@@ -619,7 +613,6 @@ export async function runPhaseC2B1Tests() {
       contractId: contractMaxRevisions.id,
       milestoneId: 'rm1',
       callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Requesting yet another revision after allowance is exhausted.',
     });
@@ -676,7 +669,6 @@ export async function runPhaseC2B1Tests() {
       contractId: contractDisputed.id,
       milestoneId: 'dm1',
       callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
       decision: 'approved',
     });
   } catch (err: any) {
@@ -1060,7 +1052,6 @@ export async function runPhaseC2B1Tests() {
       contractId: approvedContract.id,
       milestoneId: 'term_m1',
       callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Attempting revision on approved milestone.',
     });
@@ -1103,7 +1094,6 @@ export async function runPhaseC2B1Tests() {
     contractId: paymentSepContract.id,
     milestoneId: 'sep_m1',
     callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
     decision: 'approved',
     feedback: 'Approved without releasing payment.',
   });
