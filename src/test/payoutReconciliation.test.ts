@@ -70,3 +70,16 @@ describe('Payout provider reference correlation', () => {
     );
   });
 });
+
+describe('Immediate payout settlement response', () => {
+  it('returns the provider-confirmed PAID_OUT snapshot when synchronous settlement succeeds', () => {
+    expect(serverSource).toContain('milestone: payoutSettlement?.milestone || releaseResult.milestone');
+    expect(serverSource).toContain('contract: payoutSettlement?.contract || releaseResult.contract');
+    expect(serverSource).toContain('payoutLedgerRecord: payoutSettlement?.ledgerRecord || null');
+  });
+
+  it('keeps the intermediate RELEASED snapshot only when settlement recording must be reconciled', () => {
+    expect(serverSource).toContain('payoutSettlement ?');
+    expect(serverSource).toContain('Milestone payout is awaiting settlement confirmation.');
+  });
+});
