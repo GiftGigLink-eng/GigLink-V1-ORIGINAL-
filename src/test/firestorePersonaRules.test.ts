@@ -44,6 +44,16 @@ describe('Firestore persona and organization authorization invariants', () => {
     expect(rules).toContain('isOpenOpportunityForProposal()');
   });
 
+  it('requires contract creation to reference the matching accepted application and opportunity', () => {
+    expect(rules).toContain('function isAcceptedApplicationForContract(data)');
+    expect(rules).toContain("get(applicationPath).data.status == 'accepted'");
+    expect(rules).toContain('get(applicationPath).data.applicantId == data.talentId');
+    expect(rules).toContain('get(applicationPath).data.opportunityId == data.opportunityId');
+    expect(rules).toContain('get(applicationPath).data.opportunityCreatorId == data.creatorId');
+    expect(rules).toContain('get(opportunityPath).data.creatorId == data.creatorId');
+    expect(rules).toContain('isAcceptedApplicationForContract(incoming())');
+  });
+
   it('protects final handover and contract completion from direct client writes', () => {
     expect(rules).toContain("!request.resource.data.diff(resource.data).affectedKeys().hasAny(['finalHandover', 'completedAt'])");
     expect(rules).toContain("incoming().status != 'completed' || existing().status == 'completed'");
