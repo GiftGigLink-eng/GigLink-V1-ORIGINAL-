@@ -1593,19 +1593,23 @@ export const AcceptedHandoffPage: React.FC = () => {
                           {milestone.paymentState && (
                             <span
                               className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider flex items-center gap-1 ${
-                                milestone.paymentState === 'released' || milestone.paymentState === 'paid_out'
+                                milestone.paymentState === 'paid_out'
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                  : milestone.paymentState === 'held'
+                                  : milestone.paymentState === 'held' || milestone.paymentState === 'refund_pending'
                                   ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
+                                  : milestone.paymentState === 'release_pending' || milestone.paymentState === 'released' || milestone.paymentState === 'payout_pending'
+                                  ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300'
                                   : milestone.paymentState === 'refunded'
                                   ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400'
                                   : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300'
                               }`}
                             >
-                              {milestone.paymentState === 'released' || milestone.paymentState === 'paid_out' ? (
+                              {milestone.paymentState === 'paid_out' ? (
                                 <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                               ) : milestone.paymentState === 'held' ? (
                                 <Lock className="w-3 h-3 text-amber-600" />
+                              ) : ['release_pending', 'released', 'payout_pending', 'refund_pending'].includes(milestone.paymentState) ? (
+                                <Clock className="w-3 h-3 text-sky-600" />
                               ) : (
                                 <AlertCircle className="w-3 h-3 text-rose-600" />
                               )}
