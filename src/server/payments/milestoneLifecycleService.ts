@@ -331,11 +331,16 @@ export async function startMilestoneWork(params: {
   contractId: string;
   milestoneId: string;
   callerUid: string;
+  callerPrimaryPersona: string;
   idempotencyKey?: string;
 }): Promise<{ contract: GigLinkContract; milestone: ContractMilestone }> {
-  const { contractId, milestoneId, callerUid, idempotencyKey } = params;
+  const { contractId, milestoneId, callerUid, callerPrimaryPersona, idempotencyKey } = params;
 
   return runLifecycleTransaction(contractId, async (contract) => {
+    if (callerPrimaryPersona !== 'partner') {
+      throw new MilestoneLifecycleError(403, 'Forbidden: Only accounts with the immutable Partner identity can start milestone work.');
+    }
+
     // Check Idempotency against transaction snapshot
     const idempotency = checkIdempotency(contract, idempotencyKey, 'start_milestone', {
       contractId,
@@ -443,6 +448,7 @@ export async function submitMilestoneDeliverable(params: {
   contractId: string;
   milestoneId: string;
   callerUid: string;
+  callerPrimaryPersona: string;
   deliveryNote: string;
   demoUrl?: string;
   repoUrl?: string;
@@ -455,6 +461,7 @@ export async function submitMilestoneDeliverable(params: {
     contractId,
     milestoneId,
     callerUid,
+    callerPrimaryPersona,
     deliveryNote,
     demoUrl,
     repoUrl,
@@ -465,6 +472,10 @@ export async function submitMilestoneDeliverable(params: {
   } = params;
 
   return runLifecycleTransaction(contractId, async (contract) => {
+    if (callerPrimaryPersona !== 'partner') {
+      throw new MilestoneLifecycleError(403, 'Forbidden: Only accounts with the immutable Partner identity can submit milestone deliverables.');
+    }
+
     // 1. Delivery Note validation (required, 15 to 5,000 characters)
     if (!deliveryNote || typeof deliveryNote !== 'string' || deliveryNote.trim().length < 15) {
       throw new MilestoneLifecycleError(
