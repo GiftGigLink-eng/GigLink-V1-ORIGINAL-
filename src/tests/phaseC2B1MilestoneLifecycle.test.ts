@@ -449,6 +449,7 @@ export async function runPhaseC2B1Tests() {
     contractId: baseContract.id,
     milestoneId: 'm1',
     callerUid: 'partner_uid',
+    callerPrimaryPersona: 'partner',
     deliveryNote: 'Added OpenAPI 3.1 JSON export schemas to docs folder as requested.',
     idempotencyKey: 'idemp_sub_m1_v2',
   });
@@ -497,6 +498,7 @@ export async function runPhaseC2B1Tests() {
       contractId: baseContract.id,
       milestoneId: 'm1',
       callerUid: 'partner_uid',
+      callerPrimaryPersona: 'partner',
       deliveryNote: 'Attempted submission on already approved milestone.',
     });
   } catch (err: any) {
@@ -850,7 +852,6 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentReviewContract.id,
       milestoneId: 'c_rev_m1',
       callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
       decision: 'approved',
       feedback: 'First approval decision.',
     }),
@@ -858,7 +859,6 @@ export async function runPhaseC2B1Tests() {
       contractId: concurrentReviewContract.id,
       milestoneId: 'c_rev_m1',
       callerUid: 'client_uid',
-      callerPrimaryPersona: 'client',
       decision: 'revision_requested',
       feedback: 'Second revision decision arriving concurrently.',
     }),
