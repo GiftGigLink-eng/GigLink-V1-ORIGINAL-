@@ -144,6 +144,7 @@ export interface ContractFinancialSummary {
   totalContractValue: number;
   totalFunded: number;
   totalReleased: number;
+  totalPayoutPending: number;
   totalHeldInEscrow: number;
   totalUnfunded: number;
   totalRefunded: number;
