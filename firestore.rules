@@ -348,6 +348,23 @@ service cloud.firestore {
              data.createdAt is string;
     }
 
+    function isAcceptedApplicationForContract(data) {
+      let applicationPath = /databases/$(database)/documents/applications/$(data.applicationId);
+      let opportunityPath = /databases/$(database)/documents/opportunities/$(data.opportunityId);
+      return exists(applicationPath) &&
+             exists(opportunityPath) &&
+             get(applicationPath).data.status == 'accepted' &&
+             get(applicationPath).data.applicantId == data.talentId &&
+             get(applicationPath).data.opportunityId == data.opportunityId &&
+             get(applicationPath).data.opportunityCreatorId == data.creatorId &&
+             get(opportunityPath).data.creatorId == data.creatorId &&
+             (
+               !('organizationId' in data) || data.organizationId == null ||
+               (('organizationId' in get(opportunityPath).data) &&
+                get(opportunityPath).data.organizationId == data.organizationId)
+             );
+    }
+
     function isContractParty(data) {
       return isSignedIn() && (
         data.creatorId == request.auth.uid ||
@@ -709,6 +726,7 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
                        isValidId(contractId) &&
                        isValidContract(incoming()) &&
+                       isAcceptedApplicationForContract(incoming()) &&
                        (
                          (incoming().creatorId == request.auth.uid && hasPersona('client')) ||
                          (incoming().talentId == request.auth.uid && (hasPersona('learner') || hasPersona('partner'))) ||
