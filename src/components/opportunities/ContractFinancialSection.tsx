@@ -315,7 +315,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
       )}
 
       {/* Financial Overview Metrics Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 space-y-1">
           <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
             Contract Total
@@ -335,6 +335,17 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
             ${summary.totalHeldInEscrow} {summary.currency}
           </span>
           <span className="text-[10px] text-amber-600/70 block">Protected pending approval</span>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-200/60 dark:border-sky-900/40 space-y-1">
+          <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300 uppercase tracking-wider block flex items-center gap-1">
+            <Clock className="w-3 h-3" />
+            Payout Pending
+          </span>
+          <span className="text-lg font-bold text-sky-600 dark:text-sky-400">
+            ${summary.totalPayoutPending} {summary.currency}
+          </span>
+          <span className="text-[10px] text-sky-600/70 block">Awaiting provider settlement</span>
         </div>
 
         <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 space-y-1">
@@ -371,8 +382,9 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           {contract.milestones.map((m, idx) => {
-            const isHeld = m.paymentState === 'held' || m.paymentState === 'release_pending';
-            const isReleased = m.paymentState === 'released' || m.paymentState === 'payout_pending' || m.paymentState === 'paid_out';
+            const isHeld = m.paymentState === 'held' || m.paymentState === 'refund_pending';
+            const isPayoutPending = m.paymentState === 'release_pending' || m.paymentState === 'released' || m.paymentState === 'payout_pending';
+            const isReleased = m.paymentState === 'paid_out';
             const isUnfunded = m.paymentState === 'unfunded' || m.paymentState === 'funding_pending' || m.paymentState === 'funding_failed';
             const isRefunded = m.paymentState === 'refunded' || m.paymentState === 'refund_pending';
             const isApproved = m.reviewState === 'approved' || m.status === 'completed';
@@ -400,6 +412,8 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase tracking-wider flex items-center gap-1 ${
                         isReleased
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          : isPayoutPending
+                          ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300'
                           : isHeld
                           ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300'
                           : isRefunded
@@ -409,6 +423,7 @@ export const ContractFinancialSection: React.FC<ContractFinancialSectionProps> =
                     >
                       {isReleased && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
                       {isHeld && <Lock className="w-3 h-3 text-amber-600" />}
+                      {isPayoutPending && <Clock className="w-3 h-3 text-sky-600" />}
                       {isUnfunded && <AlertCircle className="w-3 h-3 text-rose-600" />}
                       <span>{m.paymentState}</span>
                     </span>
