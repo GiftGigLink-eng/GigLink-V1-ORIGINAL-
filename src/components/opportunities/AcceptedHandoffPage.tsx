@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -221,10 +221,28 @@ export const AcceptedHandoffPage: React.FC = () => {
   const [overviewErrorCode, setOverviewErrorCode] = useState<'NETWORK' | 'UNAUTHORIZED' | 'UNKNOWN' | null>(null);
 
   // Load Workspace Data
+  const workspaceLoadSequence = useRef(0);
+  const lastWorkspaceKey = useRef('');
+
   const loadWorkspace = async (silent = false) => {
+    const requestId = ++workspaceLoadSequence.current;
     if (!user?.uid) {
+      setContract(null);
+      setWorkspaceResult(null);
+      setUserContracts([]);
       setLoading(false);
+      setRefreshing(false);
       return;
+    }
+
+    const workspaceKey = `${user.uid}:${effectiveAppId || '__overview__'}`;
+    if (lastWorkspaceKey.current !== workspaceKey) {
+      lastWorkspaceKey.current = workspaceKey;
+      setContract(null);
+      setWorkspaceResult(null);
+      setUserContracts([]);
+      setOverviewError(null);
+      setOverviewErrorCode(null);
     }
 
     if (!effectiveAppId) {
@@ -234,9 +252,12 @@ export const AcceptedHandoffPage: React.FC = () => {
       setOverviewErrorCode(null);
       try {
         const contracts = await getContractsForUser(user.uid);
+        if (requestId !== workspaceLoadSequence.current) return;
         setUserContracts(contracts);
       } catch (err: any) {
+        if (requestId !== workspaceLoadSequence.current) return;
         console.error('Error fetching user contracts overview:', err);
+        setUserContracts([]);
         const errMsg = (err?.message || String(err)).toLowerCase();
         const errCode = (err?.code || '').toLowerCase();
         const isNetwork =
@@ -251,7 +272,7 @@ export const AcceptedHandoffPage: React.FC = () => {
           errCode.includes('unauthenticated') ||
           errMsg.includes('permission') ||
           errMsg.includes('unauthorized');
-        
+
         setOverviewErrorCode(isNetwork ? 'NETWORK' : isAuth ? 'UNAUTHORIZED' : 'UNKNOWN');
         setOverviewError(
           isNetwork
@@ -261,8 +282,10 @@ export const AcceptedHandoffPage: React.FC = () => {
             : 'Failed to load contracts overview.'
         );
       } finally {
-        if (!silent) setLoading(false);
-        setRefreshing(false);
+        if (requestId === workspaceLoadSequence.current) {
+          if (!silent) setLoading(false);
+          setRefreshing(false);
+        }
       }
       return;
     }
@@ -272,46 +295,50 @@ export const AcceptedHandoffPage: React.FC = () => {
 
     try {
       const result = await getHandoffWorkspace(effectiveAppId, user.uid, userIsOrgAdmin);
+      if (requestId !== workspaceLoadSequence.current) return;
       setWorkspaceResult(result);
-      if (result.contract) {
-        setContract(result.contract);
-      }
+      setContract(result.success ? result.contract || null : null);
     } catch (err: any) {
+      if (requestId !== workspaceLoadSequence.current) return;
       console.error('Error loading project workspace:', err);
-      if (!silent) {
-        const errMsg = (err?.message || String(err)).toLowerCase();
-        const errCode = (err?.code || '').toLowerCase();
-        const isNetwork =
-          errCode.includes('unavailable') ||
-          errCode.includes('deadline-exceeded') ||
-          errMsg.includes('offline') ||
-          errMsg.includes('failed to fetch') ||
-          errMsg.includes('network') ||
-          errMsg.includes('connection lost');
-        const isAuth =
-          errCode.includes('permission-denied') ||
-          errCode.includes('unauthenticated') ||
-          errMsg.includes('permission') ||
-          errMsg.includes('unauthorized');
+      const errMsg = (err?.message || String(err)).toLowerCase();
+      const errCode = (err?.code || '').toLowerCase();
+      const isNetwork =
+        errCode.includes('unavailable') ||
+        errCode.includes('deadline-exceeded') ||
+        errMsg.includes('offline') ||
+        errMsg.includes('failed to fetch') ||
+        errMsg.includes('network') ||
+        errMsg.includes('connection lost');
+      const isAuth =
+        errCode.includes('permission-denied') ||
+        errCode.includes('unauthenticated') ||
+        errMsg.includes('permission') ||
+        errMsg.includes('unauthorized');
 
-        setWorkspaceResult({
-          success: false,
-          error: isNetwork
-            ? 'We could not connect to load the project workspace. Please check your network connection.'
-            : isAuth
-            ? 'You are not authorized to access this project workspace.'
-            : 'Failed to load project workspace.',
-          errorCode: isNetwork ? 'NETWORK' : isAuth ? 'UNAUTHORIZED' : 'UNKNOWN',
-        });
-      }
+      setContract(null);
+      setWorkspaceResult({
+        success: false,
+        error: isNetwork
+          ? 'We could not connect to load the project workspace. Please check your network connection.'
+          : isAuth
+          ? 'You are not authorized to access this project workspace.'
+          : 'Failed to load project workspace.',
+        errorCode: isNetwork ? 'NETWORK' : isAuth ? 'UNAUTHORIZED' : 'UNKNOWN',
+      });
     } finally {
-      if (!silent) setLoading(false);
-      setRefreshing(false);
+      if (requestId === workspaceLoadSequence.current) {
+        if (!silent) setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   useEffect(() => {
     loadWorkspace();
+    return () => {
+      workspaceLoadSequence.current += 1;
+    };
   }, [effectiveAppId, user?.uid]);
 
   const handoffData: ApplicationHandoffData | undefined = workspaceResult?.handoffData;
