@@ -1369,10 +1369,12 @@ async function startServer() {
         isPlatformAdmin: authUser.isCeo,
       });
 
-      // Synchronously record payout success ledger record if provider confirmed settlement
-      let payoutLedger;
+      // Synchronously record provider-confirmed payout settlement.
+      // Return the final PAID_OUT snapshot when this write succeeds; otherwise
+      // retain RELEASED so the UI can continue showing a pending reconciliation.
+      let payoutSettlement: Awaited<ReturnType<typeof recordMilestonePayoutSuccess>> | null = null;
       try {
-        payoutLedger = await recordMilestonePayoutSuccess({
+        payoutSettlement = await recordMilestonePayoutSuccess({
           contractId: contract.id,
           milestoneId: reservation.milestone.id,
           payoutReference: reservation.payoutReference,
@@ -1384,11 +1386,11 @@ async function startServer() {
 
       return res.json({
         success: true,
-        message: 'Milestone payment released successfully.',
-        milestone: releaseResult.milestone,
-        contract: releaseResult.contract,
+        message: payoutSettlement ? 'Milestone payout confirmed as settled.' : 'Milestone payout is awaiting settlement confirmation.',
+        milestone: payoutSettlement?.milestone || releaseResult.milestone,
+        contract: payoutSettlement?.contract || releaseResult.contract,
         ledgerRecord: releaseResult.ledgerRecord,
-        payoutLedgerRecord: payoutLedger || null,
+        payoutLedgerRecord: payoutSettlement?.ledgerRecord || null,
         payoutId: payoutResult.payoutId || reservation.payoutReference,
         providerPayoutReference: reservation.payoutReference,
         provider: payoutResult.provider,
