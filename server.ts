@@ -1370,11 +1370,11 @@ async function startServer() {
       });
 
       // Synchronously record provider-confirmed payout settlement.
-      // Return the final PAID_OUT snapshot when this write succeeds; otherwise
-      // retain RELEASED so the UI can continue showing a pending reconciliation.
-      let payoutSettlement: Awaited<ReturnType<typeof recordMilestonePayoutSuccess>> | null = null;
+      // The server ledger service returns the immutable ledger record; read the
+      // contract again to return the committed PAID_OUT state to the client.
+      let payoutLedgerRecord: Awaited<ReturnType<typeof recordMilestonePayoutSuccess>> | null = null;
       try {
-        payoutSettlement = await recordMilestonePayoutSuccess({
+        payoutLedgerRecord = await recordMilestonePayoutSuccess({
           contractId: contract.id,
           milestoneId: reservation.milestone.id,
           payoutReference: reservation.payoutReference,
@@ -1384,13 +1384,16 @@ async function startServer() {
         console.warn('[Release] Payout success settlement will be confirmed via webhook:', succErr);
       }
 
+      const payoutFinalContract = payoutLedgerRecord ? await getServerContract(contract.id) : null;
+      const payoutFinalMilestone = payoutFinalContract?.milestones.find((item) => item.id === reservation.milestone.id);
+
       return res.json({
         success: true,
-        message: payoutSettlement ? 'Milestone payout confirmed as settled.' : 'Milestone payout is awaiting settlement confirmation.',
-        milestone: payoutSettlement?.milestone || releaseResult.milestone,
-        contract: payoutSettlement?.contract || releaseResult.contract,
+        message: payoutLedgerRecord ? 'Milestone payout confirmed as settled.' : 'Milestone payout is awaiting settlement confirmation.',
+        milestone: payoutFinalMilestone || releaseResult.milestone,
+        contract: payoutFinalContract || releaseResult.contract,
         ledgerRecord: releaseResult.ledgerRecord,
-        payoutLedgerRecord: payoutSettlement?.ledgerRecord || null,
+        payoutLedgerRecord: payoutLedgerRecord || null,
         payoutId: payoutResult.payoutId || reservation.payoutReference,
         providerPayoutReference: reservation.payoutReference,
         provider: payoutResult.provider,
