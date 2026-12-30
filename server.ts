@@ -1877,7 +1877,7 @@ async function startServer() {
         pagination: {
           pendingHasMore: pendingSnapshot.docs.length > 200,
           syncPendingHasMore: syncPendingSnapshot.docs.length > 200,
-          legacyAuditHasMore: legacyDocs.length > 200 ||
+          legacyScanMayBeIncomplete: legacyDocs.length > 200 ||
             verifiedSnapshot.docs.length > 200 || rejectedSnapshot.docs.length > 200,
         },
       });
