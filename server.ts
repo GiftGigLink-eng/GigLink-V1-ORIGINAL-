@@ -51,6 +51,7 @@ import {
   recordRuntimeWebhookFailure,
 } from './src/server/ceoMetricsService';
 import { recomputeAndSyncPublicTrustPassport } from './src/server/serverTrustScoreService';
+import { IdentityReviewConflictError, isIdempotentIdentityReview } from './src/server/identityReviewConsistency';
 import { getAdminFirestore } from './src/server/firebaseAdmin';
 import { isOrganizationAdminMember } from './src/lib/organizationAuthorization';
 import { buildSanitizedAiContext } from './src/server/aiContextBuilder';
@@ -1874,9 +1875,13 @@ async function startServer() {
       const subjectUserRef = adminDb.collection('users').doc(subjectUserId);
 
       await adminDb.runTransaction(async (transaction: any) => {
-        const [verifSnap, userSnap] = await Promise.all([
+        const verifiedIdentityQuery = adminDb.collection('verifications')
+          .where('userId', '==', subjectUserId)
+          .where('status', '==', 'verified');
+        const [verifSnap, userSnap, verifiedIdentitySnap] = await Promise.all([
           transaction.get(verifRef),
           transaction.get(subjectUserRef),
+          transaction.get(verifiedIdentityQuery),
         ]);
 
         if (!verifSnap.exists) {
@@ -1896,29 +1901,64 @@ async function startServer() {
         if (!allowedIdentityDocumentTypes.includes(documentType)) {
           throw new Error('This endpoint only reviews identity-document verification requests.');
         }
+
+        // A retry of the exact same committed decision is safe: repair derived flags
+        // and continue the Trust Passport sync instead of reporting a false failure.
         if (verification.status !== 'pending') {
-          throw new Error('Only pending verification requests can be reviewed.');
+          if (!isIdempotentIdentityReview(
+            verification,
+            status,
+            verifiedUser.uid,
+            status === 'rejected' ? normalizedRejectionReason : null
+          )) {
+            throw new IdentityReviewConflictError('This verification request has already been reviewed with a different decision.');
+          }
+        } else {
+          transaction.update(verifRef, {
+            status,
+            reviewedAt: now,
+            verifierUid: verifiedUser.uid,
+            verifierId: verifiedUser.uid,
+            rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
+          });
         }
 
-        transaction.update(verifRef, {
-          status,
-          reviewedAt: now,
-          verifierUid: verifiedUser.uid,
-          verifierId: verifiedUser.uid,
-          rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
+        // Identity is true if this review approves a document OR another approved
+        // identity document already exists. Rejecting one submission must not revoke
+        // a separate, previously approved identity document.
+        const hasVerifiedIdentity = status === 'verified' || verifiedIdentitySnap.docs.some((doc: any) => {
+          if (doc.id === verificationId) return false;
+          const existingType = String(doc.data()?.documentType || '').toLowerCase();
+          return allowedIdentityDocumentTypes.includes(existingType);
         });
+
         transaction.set(subjectPassportRef, {
-          identityVerified: status === 'verified',
+          identityVerified: hasVerifiedIdentity,
           updatedAt: now,
         }, { merge: true });
         transaction.update(subjectUserRef, {
-          identityVerified: status === 'verified',
+          identityVerified: hasVerifiedIdentity,
           updatedAt: now,
         });
       });
 
-      // 6. Automatically recalculate and sync subject's public trust passport projection
-      const syncResult = await recomputeAndSyncPublicTrustPassport(subjectUserId, verifiedUser.uid);
+      // 6. The review transaction is authoritative. Trust projection sync is a
+      // separate derived operation, so a sync outage must not turn a saved review
+      // into an apparent failed review. An identical retry safely attempts sync again.
+      let syncResult;
+      try {
+        syncResult = await recomputeAndSyncPublicTrustPassport(subjectUserId, verifiedUser.uid);
+      } catch (syncError: any) {
+        console.error('[Verification Review] Review saved; Trust Passport sync is pending:', syncError);
+        return res.status(202).json({
+          success: true,
+          status,
+          subjectUserId,
+          verificationId,
+          trustSyncPending: true,
+          message: 'Identity review was saved. Trust Passport synchronization is pending; retry the same review to synchronize it.',
+        });
+      }
 
       return res.json({
         success: true,
@@ -1927,9 +1967,13 @@ async function startServer() {
         verificationId,
         trustScore: syncResult.trustScore,
         trustTier: syncResult.trustTier,
+        trustSyncPending: false,
       });
     } catch (err: any) {
       console.error('[Verification Review] Error reviewing verification:', err);
+      if (err instanceof IdentityReviewConflictError) {
+        return res.status(409).json({ error: err.message });
+      }
       return res.status(500).json({ error: err.message || 'Failed to review verification.' });
     }
   });
