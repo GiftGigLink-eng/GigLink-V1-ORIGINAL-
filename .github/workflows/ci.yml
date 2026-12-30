@@ -19,9 +19,9 @@ concurrency:
 
 jobs:
   verify:
-    name: Typecheck, isolated unit tests, and production build
+    name: Typecheck, unit tests, Firestore emulator authorization, and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -39,6 +39,9 @@ jobs:
 
       - name: Isolated unit tests
         run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts src/test/payoutReconciliation.test.ts src/test/contractPartyAuthorization.test.ts src/test/refundReference.test.ts src/test/otpDisabled.test.ts src/test/firestorePersonaRules.test.ts src/test/firebaseAdminTarget.test.ts src/test/disputeSettlementFailClosed.test.ts src/test/proposalAcceptanceAtomicity.test.ts
+
+      - name: Firestore identity authorization emulator tests
+        run: bunx firebase-tools emulators:exec --project giglink-identity-rules-test --only firestore "bunx vitest run src/test/firestoreIdentityAuthorization.emulator.test.ts"
 
       - name: Production build
         run: bun run build
