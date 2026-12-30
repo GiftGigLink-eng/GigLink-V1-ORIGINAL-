@@ -2141,6 +2141,7 @@ async function startServer() {
         } else {
           // Approval requires the server-validated, immutable evidence object attached
           // by finalize-evidence. Client-supplied metadata alone is never sufficient.
+          // Existing exact-decision retries remain allowed to repair derived synchronization.
           if (status === 'verified') {
             const expectedEvidencePath = identityEvidenceObjectPath(subjectUserId, verificationId);
             const allowedEvidenceTypes = ['image/jpeg', 'image/png', 'application/pdf'];
