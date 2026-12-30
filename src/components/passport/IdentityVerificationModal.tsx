@@ -75,11 +75,6 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
       title: "Driver's License",
       desc: 'Official state or federal driver licensing identification',
     },
-    {
-      id: 'voter_card',
-      title: "Voter's Registration Card",
-      desc: 'Official national voter registration credential',
-    },
   ];
 
   return (
