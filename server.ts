@@ -1845,7 +1845,7 @@ async function startServer() {
           .orderBy(FieldPath.documentId());
         if (cursorId) {
           const cursorSnapshot = await verifications.doc(cursorId).get();
-          if (!cursorSnapshot.exists) throw new Error('Review queue cursor is no longer valid.');
+          if (!cursorSnapshot.exists) return { invalidCursor: true, docs: [] };
           query = query.startAfter(cursorSnapshot);
         }
         return query.limit(pageSize + 1).get();
