@@ -54,7 +54,7 @@ import {
 import { recomputeAndSyncPublicTrustPassport } from './src/server/serverTrustScoreService';
 import { IdentityReviewConflictError, isIdempotentIdentityReview } from './src/server/identityReviewConsistency';
 import { getAdminFirestore, getIdentityEvidenceBucket } from './src/server/firebaseAdmin';
-import { identityEvidenceObjectPath, validateIdentityEvidenceBytes } from './src/server/identityEvidence';
+import { identityEvidenceObjectPath, identityEvidenceRetentionDeadline, validateIdentityEvidenceBytes } from './src/server/identityEvidence';
 import { decodeIdentityReviewQueueCursor, encodeIdentityReviewQueueCursor } from './src/server/identityReviewQueueCursor';
 import { isOrganizationAdminMember } from './src/lib/organizationAuthorization';
 import { buildSanitizedAiContext } from './src/server/aiContextBuilder';
@@ -2165,6 +2165,9 @@ async function startServer() {
             rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
             trustSyncStatus: 'pending',
             trustSyncUpdatedAt: now,
+            evidenceRetentionUntil: verification.evidenceVerified === true
+              ? identityEvidenceRetentionDeadline(new Date(now))
+              : null,
           });
         }
 
