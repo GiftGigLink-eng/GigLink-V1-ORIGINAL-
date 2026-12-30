@@ -21,4 +21,22 @@ describe('Identity verification reviewer authorization', () => {
   it('prevents self-review', () => {
     expect(reviewRoute).toContain('verifiedUser.uid === subjectUserId');
   });
+
+  it('checks the verification belongs to the requested subject and is pending', () => {
+    expect(reviewRoute).toContain('verification.userId !== subjectUserId');
+    expect(reviewRoute).toContain("verification.status !== 'pending'");
+    expect(reviewRoute).toContain('allowedIdentityDocumentTypes.includes(documentType)');
+  });
+
+  it('updates verification and identity flags in one Firestore transaction', () => {
+    expect(reviewRoute).toContain('adminDb.runTransaction');
+    expect(reviewRoute).toContain('transaction.update(verifRef');
+    expect(reviewRoute).toContain('transaction.set(subjectPassportRef');
+    expect(reviewRoute).toContain('transaction.update(subjectUserRef');
+  });
+
+  it('requires a bounded rejection reason for rejected requests', () => {
+    expect(reviewRoute).toContain("status === 'rejected'");
+    expect(reviewRoute).toContain('normalizedRejectionReason.length > 1000');
+  });
 });
