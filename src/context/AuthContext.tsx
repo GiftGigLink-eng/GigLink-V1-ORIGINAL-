@@ -198,7 +198,7 @@ interface AuthContextType {
     subjectUserId: string,
     status: 'verified' | 'rejected',
     rejectionReason?: string
-  ) => Promise<void>;
+  ) => Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }>;
   addProjectProof: (proof: Omit<ProjectProof, 'id' | 'verificationStatus' | 'verifierUid' | 'verifierName' | 'verifiedAt'>) => Promise<void>;
   updateProjectProof: (
     projectId: string,
@@ -1048,7 +1048,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     subjectUserId: string,
     status: 'verified' | 'rejected',
     rejectionReason?: string
-  ) => {
+  ): Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }> => {
     if (!user) throw new Error('User must be authenticated to review.');
     if (user.uid === subjectUserId) {
       throw new Error('Unauthorized: You cannot review your own verification submission.');
@@ -1070,12 +1070,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }),
       });
 
+      const responseData = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(
-          errorData.error || `Server verification review failed with status ${response.status}`
+        const error: any = new Error(
+          responseData.error || `Server verification review failed with status ${response.status}`
         );
+        error.status = response.status;
+        throw error;
       }
+
+      // HTTP 202 is a successful authoritative review with derived Trust Passport
+      // synchronization pending. Preserve that distinction for the calling UI.
+      return {
+        trustSyncPending: responseData.trustSyncPending === true || response.status === 202,
+        ...(typeof responseData.trustScore === 'number' ? { trustScore: responseData.trustScore } : {}),
+        ...(typeof responseData.trustTier === 'string' ? { trustTier: responseData.trustTier } : {}),
+      };
     } catch (err: any) {
       console.error('[reviewIdentityVerification] Failed:', err);
       handleFirestoreError(err, OperationType.WRITE, `verifications/${verificationId}`);
