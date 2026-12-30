@@ -22,8 +22,10 @@ export const AdminVerificationsPage: React.FC = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
 
-  const loadQueue = useCallback(async () => {
+  const loadQueue = useCallback(async (cursor?: string, append = false) => {
     if (!user) {
       setError('Sign in with an authorized reviewer account to access this queue.');
       setLoading(false);
@@ -33,14 +35,19 @@ export const AdminVerificationsPage: React.FC = () => {
     setError(null);
     try {
       const token = await user.getIdToken();
-      const response = await fetch('/api/verifications/review-queue', {
+      const queueUrl = cursor ? `/api/verifications/review-queue?cursor=${encodeURIComponent(cursor)}` : '/api/verifications/review-queue';
+      const response = await fetch(queueUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Unable to load the identity review queue.');
-      setRequests(Array.isArray(data.requests) ? data.requests : []);
+      const pageItems = Array.isArray(data.requests) ? data.requests : [];
+      setRequests((current) => append ? [...current, ...pageItems.filter((item: ReviewQueueItem) => !current.some((existing) => existing.verificationId === item.verificationId))] : pageItems);
+      setNextCursor(typeof data.pagination?.nextCursor === 'string' ? data.pagination.nextCursor : null);
+      setHasMore(data.pagination?.hasMore === true);
     } catch (err: any) {
       setError(err?.message || 'Unable to load the identity review queue.');
+      if (!append) { setRequests([]); setNextCursor(null); setHasMore(false); }
     } finally {
       setLoading(false);
     }
@@ -91,7 +98,7 @@ export const AdminVerificationsPage: React.FC = () => {
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200"><AlertCircle className="mr-2 inline h-4 w-4" />{error}</div>}
       {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">{notice}</div>}
 
-      {loading ? <div className="rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">Loading authorized review queue…</div>
+      {loading && requests.length === 0 ? <div className="rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">Loading authorized review queue…</div>
         : requests.length === 0 ? <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500">No pending identity reviews or synchronization retries.</div>
         : <div className="space-y-3">{requests.map((item) => {
           const syncPending = item.trustSyncStatus === 'pending';
@@ -122,7 +129,7 @@ export const AdminVerificationsPage: React.FC = () => {
               {busyId === item.verificationId && <span className="self-center text-xs text-slate-500">Processing…</span>}
             </div>
           </article>;
-        })}</div>}
+        })}{hasMore && nextCursor && <div className="flex justify-center pt-2"><button type="button" disabled={loading} onClick={() => void loadQueue(nextCursor, true)} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">{loading ? 'Loading…' : 'Load more reviews'}</button></div>}</div>}
     </div>
   );
 };
