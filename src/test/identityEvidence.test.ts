@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   IDENTITY_EVIDENCE_MAX_BYTES,
   identityEvidenceObjectPath,
+  identityEvidenceRetentionDeadline,
   validateIdentityEvidenceBytes,
 } from '../server/identityEvidence';
 
@@ -19,6 +20,11 @@ describe('identity evidence validation', () => {
     expect(validateIdentityEvidenceBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]), 'application/pdf').valid).toBe(true);
     expect(validateIdentityEvidenceBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46]), 'image/jpeg').valid).toBe(false);
     expect(validateIdentityEvidenceBytes(new Uint8Array([1, 2, 3]), 'text/plain').valid).toBe(false);
+  });
+
+  it('sets a fixed 90-day retention deadline after final review', () => {
+    const reviewedAt = new Date('2026-12-30T00:00:00.000Z');
+    expect(identityEvidenceRetentionDeadline(reviewedAt)).toBe('2027-03-30T00:00:00.000Z');
   });
 
   it('rejects empty and oversized payloads', () => {
