@@ -78,7 +78,7 @@ describe('Identity verification queue authorization and durable sync state', () 
     expect(queueRoute).not.toMatch(/data\.evidence(?!Notes)/);
   });
   it('uses independent stable document-ID cursors for both active queue streams', () => {
-    expect(queueRoute).toContain('Buffer.from(rawCursor, \'base64url\')');
+    expect(queueRoute).toContain('decodeIdentityReviewQueueCursor(req.query.cursor)');
     expect(queueRoute).toContain('cursorState.pending');
     expect(queueRoute).toContain('cursorState.sync');
     expect(queueRoute).toContain('FieldPath.documentId()');
