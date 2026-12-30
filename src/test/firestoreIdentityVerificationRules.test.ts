@@ -13,7 +13,7 @@ describe('Firestore identity verification authority', () => {
   it('restricts direct verification review writes to platform admins', () => {
     const verificationBlock = rules.slice(
       rules.indexOf('match /verifications/{verifId}'),
-      rules.indexOf('// ==========================================\\n    // 5. Organizations Collection')
+      rules.indexOf('match /organizations/{orgId}')
     );
     expect(verificationBlock).toContain('(isAdmin() && request.auth.uid != existing().userId');
     expect(verificationBlock).not.toContain('isVerifier()');
