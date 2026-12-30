@@ -1829,18 +1829,51 @@ async function startServer() {
       if (!verifiedUser) return res.status(401).json({ error: 'Unauthorized: Invalid or expired authentication token.' });
       if (!verifiedUser.isCeo) return res.status(403).json({ error: 'Forbidden: CEO authorization required.' });
 
-      const verifications = getAdminFirestore().collection('verifications');
-      // Fetch one extra item per stream so the reviewer can see when a page is
-      // incomplete. This is an explicit bounded first page, not silent truncation.
-      const [pendingSnapshot, syncPendingSnapshot, verifiedSnapshot, rejectedSnapshot] = await Promise.all([
-        verifications.where('status', '==', 'pending').limit(201).get(),
-        verifications.where('trustSyncStatus', '==', 'pending').limit(201).get(),
-        verifications.where('status', '==', 'verified').limit(201).get(),
-        verifications.where('status', '==', 'rejected').limit(201).get(),
+      const adminDb = getAdminFirestore();
+      const verifications = adminDb.collection('verifications');
+      const pageSize = 50;
+      const rawCursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
+      let cursorState: { pending?: string; sync?: string } = {};
+      if (rawCursor) {
+        try {
+          const decoded = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
+          if (!decoded || typeof decoded !== 'object' ||
+              (decoded.pending !== undefined && (typeof decoded.pending !== 'string' || decoded.pending.length > 150)) ||
+              (decoded.sync !== undefined && (typeof decoded.sync !== 'string' || decoded.sync.length > 150))) {
+            throw new Error('Invalid cursor shape');
+          }
+          cursorState = decoded;
+        } catch {
+          return res.status(400).json({ error: 'Invalid review queue cursor.' });
+        }
+      }
+
+      const loadStream = async (statusField: string, statusValue: string, cursorId?: string) => {
+        let query: any = verifications.where(statusField, '==', statusValue)
+          .orderBy(adminDb.FieldPath.documentId());
+        if (cursorId) {
+          const cursorSnapshot = await verifications.doc(cursorId).get();
+          if (!cursorSnapshot.exists) throw new Error('Review queue cursor is no longer valid.');
+          query = query.startAfter(cursorSnapshot);
+        }
+        return query.limit(pageSize + 1).get();
+      };
+
+      const [pendingSnapshot, syncPendingSnapshot] = await Promise.all([
+        loadStream('status', 'pending', cursorState.pending),
+        loadStream('trustSyncStatus', 'pending', cursorState.sync),
       ]);
+      const pendingDocs = pendingSnapshot.docs.slice(0, pageSize);
+      const syncPendingDocs = syncPendingSnapshot.docs.slice(0, pageSize);
+      const nextCursorState = {
+        pending: pendingSnapshot.docs.length > pageSize ? pendingDocs[pendingDocs.length - 1]?.id : undefined,
+        sync: syncPendingSnapshot.docs.length > pageSize ? syncPendingDocs[syncPendingDocs.length - 1]?.id : undefined,
+      };
+      const hasMore = Boolean(nextCursorState.pending || nextCursorState.sync);
+      const nextCursor = hasMore ? Buffer.from(JSON.stringify(nextCursorState)).toString('base64url') : null;
+
       const uniqueDocs = new Map<string, any>();
-      [...pendingSnapshot.docs.slice(0, 200), ...syncPendingSnapshot.docs.slice(0, 200)]
-        .forEach((doc: any) => uniqueDocs.set(doc.id, doc));
+      [...pendingDocs, ...syncPendingDocs].forEach((doc: any) => uniqueDocs.set(doc.id, doc));
       const toQueueItem = (doc: any) => {
         const data = doc.data() || {};
         return {
@@ -1860,8 +1893,12 @@ async function startServer() {
         ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase())
       );
 
-      // Historical terminal reviews without a sync field have unknown sync state.
-      // Surface them separately for manual reconciliation; never auto-retry them.
+      // Legacy terminal records remain a separately bounded manual-audit view.
+      // They are deliberately never mixed into automatic retry pagination.
+      const [verifiedSnapshot, rejectedSnapshot] = await Promise.all([
+        verifications.where('status', '==', 'verified').limit(201).get(),
+        verifications.where('status', '==', 'rejected').limit(201).get(),
+      ]);
       const legacyDocs = [...verifiedSnapshot.docs, ...rejectedSnapshot.docs]
         .filter((doc: any) => !Object.prototype.hasOwnProperty.call(doc.data() || {}, 'trustSyncStatus'));
       const legacyAudit = legacyDocs.slice(0, 200).map((doc: any) => {
@@ -1875,8 +1912,9 @@ async function startServer() {
         requests,
         legacyAudit,
         pagination: {
-          pendingHasMore: pendingSnapshot.docs.length > 200,
-          syncPendingHasMore: syncPendingSnapshot.docs.length > 200,
+          hasMore,
+          nextCursor,
+          pageSize,
           legacyScanMayBeIncomplete: legacyDocs.length > 200 ||
             verifiedSnapshot.docs.length > 200 || rejectedSnapshot.docs.length > 200,
         },
