@@ -85,7 +85,7 @@ service cloud.firestore {
              data.status is string &&
              (data.status == 'pending' || data.status == 'verified' || data.status == 'rejected') &&
              data.documentType is string &&
-             data.maskedNumber is string && data.maskedNumber.size() <= 64;
+             data.documentNumberMasked is string && data.documentNumberMasked.size() <= 64;
     }
 
     function isValidOrganization(data) {
