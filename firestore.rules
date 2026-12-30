@@ -468,6 +468,8 @@ service cloud.firestore {
       // Review decisions are server-only (Firebase Admin SDK bypasses client rules).
       // Even users with an admin custom claim must use the server-authorized review endpoint.
       // Applicant updates may not change review state or reviewer-controlled fields.
+      // Applicants may attach the one-time metadata pointer only after Storage
+      // accepts the write. They cannot change review state or replace evidence.
       allow update: if isSignedIn() && isValidId(verifId) &&
         existing().userId == request.auth.uid &&
         incoming().userId == existing().userId &&
@@ -475,7 +477,17 @@ service cloud.firestore {
         incoming().verifierUid == existing().verifierUid &&
         incoming().reviewedAt == existing().reviewedAt &&
         incoming().rejectionReason == existing().rejectionReason &&
-        incoming().submittedAt == existing().submittedAt;
+        incoming().submittedAt == existing().submittedAt &&
+        (!('evidenceObjectPath' in existing()) &&
+          incoming().evidenceObjectPath == 'identityEvidence/' + request.auth.uid + '/' + verifId + '/document' &&
+          incoming().evidenceContentType in ['image/jpeg', 'image/png', 'application/pdf'] &&
+          incoming().evidenceSizeBytes is int &&
+          incoming().evidenceSizeBytes > 0 &&
+          incoming().evidenceSizeBytes <= 5 * 1024 * 1024 &&
+          incoming().evidenceUploadedAt is string &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'evidenceObjectPath', 'evidenceContentType', 'evidenceSizeBytes', 'evidenceUploadedAt'
+          ]));
     }
 
     // ==========================================
