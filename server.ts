@@ -2057,7 +2057,7 @@ async function startServer() {
         return res.status(401).json({ error: 'Unauthorized: Invalid or expired authentication token.' });
       }
 
-      const { verificationId, subjectUserId, status, rejectionReason } = req.body || {};
+      const { verificationId, subjectUserId, status, rejectionReason, evidenceInspected } = req.body || {};
       if (!verificationId || !subjectUserId || !status) {
         return res.status(400).json({ error: 'Missing required parameters: verificationId, subjectUserId, status.' });
       }
@@ -2080,6 +2080,10 @@ async function startServer() {
         return res.status(403).json({
           error: 'Forbidden: Only authorized verifiers and platform admins can review verifications.',
         });
+      }
+
+      if (status === 'verified' && evidenceInspected !== true) {
+        return res.status(400).json({ error: 'The reviewer must explicitly confirm that the attached identity evidence was inspected before approval.' });
       }
 
       const adminDb = getAdminFirestore();
@@ -2164,6 +2168,7 @@ async function startServer() {
             verifierUid: verifiedUser.uid,
             verifierId: verifiedUser.uid,
             rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
+            ...(status === 'verified' ? { evidenceInspectedBy: verifiedUser.uid, evidenceInspectedAt: now } : {}),
             trustSyncStatus: 'pending',
             trustSyncUpdatedAt: now,
             evidenceRetentionUntil: verification.evidenceVerified === true
