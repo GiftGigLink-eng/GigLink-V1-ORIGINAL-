@@ -5,7 +5,7 @@ import { IdentityDocumentType } from '../../types';
 interface IdentityVerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (documentType: IdentityDocumentType, documentNumberMasked: string, evidenceNotes?: string) => Promise<void>;
+  onSubmit: (documentType: IdentityDocumentType, documentNumberMasked: string, evidenceNotes: string | undefined, evidenceFile: File) => Promise<void>;
   userDisplayName: string;
 }
 
@@ -18,6 +18,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
   const [docType, setDocType] = useState<IdentityDocumentType>('national_id');
   const [docNumber, setDocNumber] = useState('');
   const [notes, setNotes] = useState('');
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,10 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
     e.preventDefault();
     if (!docNumber.trim()) {
       setError('Please provide your official identification reference number.');
+      return;
+    }
+    if (!evidenceFile) {
+      setError('Please attach a clear JPEG, PNG, or PDF image of your selected identity document.');
       return;
     }
     if (!consent) {
@@ -46,7 +51,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
         ? `${'•'.repeat(Math.max(4, cleanNum.length - 4))} ${cleanNum.slice(-4)}`
         : `••• ${cleanNum}`;
 
-      await onSubmit(docType, masked, notes.trim() || undefined);
+      await onSubmit(docType, masked, notes.trim() || undefined, evidenceFile);
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
@@ -116,7 +121,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
               Verification Request Submitted!
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              Your request has been submitted with a masked document reference and your notes. No identity document image or official evidence is attached yet, so approval is not currently available.
+              Your identity document has been uploaded to private staging storage and its file signature was validated. An authorized reviewer must still inspect it before any approval.
             </p>
           </div>
         ) : (
@@ -192,6 +197,23 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
               <p className="text-[10px] text-slate-400">
                 This will be securely masked upon storage.
               </p>
+            </div>
+
+            {/* Required private identity evidence upload */}
+            <div className="space-y-1.5">
+              <label htmlFor="identity-evidence-file" className="block text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                Identity Document File (Required)
+              </label>
+              <input
+                id="identity-evidence-file"
+                type="file"
+                accept="image/jpeg,image/png,application/pdf"
+                onChange={(e) => setEvidenceFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700"
+                required
+              />
+              <p className="text-[10px] text-slate-500">JPEG, PNG, or PDF only. Maximum 5 MiB. Files are private; applicants cannot read, replace, or delete uploaded evidence.</p>
+              {evidenceFile && <p className="text-[10px] text-slate-500">Selected: {evidenceFile.name} ({Math.ceil(evidenceFile.size / 1024)} KiB)</p>}
             </div>
 
             {/* Optional Evidence / Issuing Notes */}
