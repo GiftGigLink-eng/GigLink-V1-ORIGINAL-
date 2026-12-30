@@ -1818,6 +1818,40 @@ async function startServer() {
     }
   });
 
+  // 8A. Server-authorized identity review queue. Never expose identity evidence or full document numbers.
+  app.get('/api/verifications/review-queue', async (req: Request, res: Response) => {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ error: 'Unauthorized: Missing or malformed authorization token.' });
+      }
+      const verifiedUser = await verifyFirebaseIdToken(authHeader.substring(7).trim());
+      if (!verifiedUser) return res.status(401).json({ error: 'Unauthorized: Invalid or expired authentication token.' });
+      if (!verifiedUser.isCeo) return res.status(403).json({ error: 'Forbidden: CEO authorization required.' });
+
+      const snapshot = await getAdminFirestore().collection('verifications').limit(200).get();
+      const requests = snapshot.docs.map((doc: any) => {
+        const data = doc.data() || {};
+        return {
+          verificationId: doc.id,
+          subjectUserId: String(data.userId || ''),
+          documentType: String(data.documentType || 'unknown'),
+          status: String(data.status || 'unknown'),
+          rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : null,
+          trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced',
+          submittedAt: data.submittedAt || data.createdAt || null,
+        };
+      }).filter((item: any) =>
+        ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase()) &&
+        (item.status === 'pending' || item.trustSyncStatus === 'pending')
+      );
+      return res.json({ success: true, requests });
+    } catch (err: any) {
+      console.error('[Identity Review Queue] Failed to load queue:', err);
+      return res.status(500).json({ error: 'Failed to load identity review queue.' });
+    }
+  });
+
   // 8B. Server-Authoritative Review of Identity Verification
   app.post('/api/verifications/review-identity', async (req: Request, res: Response) => {
     try {
@@ -1932,6 +1966,7 @@ async function startServer() {
           return allowedIdentityDocumentTypes.includes(existingType);
         });
 
+        transaction.update(verifRef, { trustSyncStatus: 'pending', trustSyncUpdatedAt: now });
         transaction.set(subjectPassportRef, {
           identityVerified: hasVerifiedIdentity,
           updatedAt: now,
@@ -1960,6 +1995,7 @@ async function startServer() {
         });
       }
 
+      await verifRef.update({ trustSyncStatus: 'synced', trustSyncUpdatedAt: new Date().toISOString() });
       return res.json({
         success: true,
         status,
