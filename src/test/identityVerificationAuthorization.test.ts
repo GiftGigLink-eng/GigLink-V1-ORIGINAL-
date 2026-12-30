@@ -39,4 +39,22 @@ describe('Identity verification reviewer authorization', () => {
     expect(reviewRoute).toContain("status === 'rejected'");
     expect(reviewRoute).toContain('normalizedRejectionReason.length > 1000');
   });
+
+  it('allows only an exact same-review retry and returns conflicts for changed decisions', () => {
+    expect(reviewRoute).toContain('isIdempotentIdentityReview(');
+    expect(reviewRoute).toContain('new IdentityReviewConflictError');
+    expect(reviewRoute).toContain('res.status(409)');
+  });
+
+  it('keeps identity verified when another approved identity document exists', () => {
+    expect(reviewRoute).toContain(".where('status', '==', 'verified')");
+    expect(reviewRoute).toContain('const hasVerifiedIdentity = status === \'verified\'');
+    expect(reviewRoute).toContain('identityVerified: hasVerifiedIdentity');
+  });
+
+  it('reports a saved review separately when Trust Passport sync is pending', () => {
+    expect(reviewRoute).toContain('res.status(202)');
+    expect(reviewRoute).toContain('trustSyncPending: true');
+    expect(reviewRoute).toContain('retry the same review to synchronize it');
+  });
 });
