@@ -1,4 +1,5 @@
 name: GigLink CI
+# Identity-review regression suite is included for this PR.
 
 on:
   push:
