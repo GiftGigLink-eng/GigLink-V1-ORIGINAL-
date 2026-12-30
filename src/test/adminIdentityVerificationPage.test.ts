@@ -9,6 +9,9 @@ describe('Admin identity verification page', () => {
     expect(page).toContain('user.getIdToken()');
     expect(page).not.toContain('claim-1');
     expect(page).not.toContain('setClaims');
+    expect(page).toContain('maskedDocumentReference');
+    expect(page).toContain('evidenceNotes');
+    expect(page).toContain('No document image or official identity evidence');
   });
 
   it('submits decisions through the AuthContext server review method', () => {
