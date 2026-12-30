@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const rules = readFileSync('firestore.rules', 'utf8');
+
+describe('Firestore identity verification authority', () => {
+  it('does not define or accept generic verifier custom claims', () => {
+    expect(rules).not.toContain('function isVerifier()');
+    expect(rules).not.toContain("request.auth.token.role == 'verifier'");
+    expect(rules).not.toContain('request.auth.token.verifier == true');
+  });
+
+  it('restricts direct verification review writes to platform admins', () => {
+    const verificationBlock = rules.slice(
+      rules.indexOf('match /verifications/{verifId}'),
+      rules.indexOf('// ==========================================\\n    // 5. Organizations Collection')
+    );
+    expect(verificationBlock).toContain('(isAdmin() && request.auth.uid != existing().userId');
+    expect(verificationBlock).not.toContain('isVerifier()');
+  });
+
+  it('restricts private passport identity-field updates to platform admins or unchanged owner data', () => {
+    const passportBlock = rules.slice(
+      rules.indexOf('match /trustPassports/{passportId}'),
+      rules.indexOf('match /publicTrustPassports/{passportId}')
+    );
+    expect(passportBlock).toContain('(isAdmin() && incoming().userId == existing().userId)');
+    expect(passportBlock).toContain('incoming().identityVerified == existing().identityVerified');
+    expect(passportBlock).not.toContain('isVerifier()');
+  });
+});
