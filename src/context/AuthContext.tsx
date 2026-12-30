@@ -192,7 +192,8 @@ interface AuthContextType {
   submitIdentityVerification: (
     documentType: IdentityDocumentType,
     documentNumberMasked: string,
-    evidenceNotes?: string
+    evidenceNotes: string | undefined,
+    evidenceFile: File
   ) => Promise<void>;
   reviewIdentityVerification: (
     verificationId: string,
