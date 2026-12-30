@@ -1858,39 +1858,64 @@ async function startServer() {
 
       const adminDb = getAdminFirestore();
       const now = new Date().toISOString();
+      const normalizedRejectionReason =
+        typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
 
-      // 3. Update verifications document with verifier attribution and review outcome
+      if (status === 'rejected' && (!normalizedRejectionReason || normalizedRejectionReason.length > 1000)) {
+        return res.status(400).json({
+          error: 'A rejection reason of 1–1000 characters is required when rejecting a verification.',
+        });
+      }
+
+      // 3. Validate ownership, document type, and pending state before changing any record.
+      // Apply the review outcome and identity flags atomically to prevent partial updates.
       const verifRef = adminDb.collection('verifications').doc(verificationId);
-      await verifRef.set(
-        {
+      const subjectPassportRef = adminDb.collection('trustPassports').doc(subjectUserId);
+      const subjectUserRef = adminDb.collection('users').doc(subjectUserId);
+
+      await adminDb.runTransaction(async (transaction: any) => {
+        const [verifSnap, userSnap] = await Promise.all([
+          transaction.get(verifRef),
+          transaction.get(subjectUserRef),
+        ]);
+
+        if (!verifSnap.exists) {
+          throw new Error('Verification request not found.');
+        }
+        if (!userSnap.exists) {
+          throw new Error('Verification subject account not found.');
+        }
+
+        const verification = verifSnap.data() || {};
+        const allowedIdentityDocumentTypes = ['national_id', 'passport', 'drivers_license'];
+        const documentType = String(verification.documentType || '').toLowerCase();
+
+        if (verification.userId !== subjectUserId) {
+          throw new Error('Verification request does not belong to the specified subject.');
+        }
+        if (!allowedIdentityDocumentTypes.includes(documentType)) {
+          throw new Error('This endpoint only reviews identity-document verification requests.');
+        }
+        if (verification.status !== 'pending') {
+          throw new Error('Only pending verification requests can be reviewed.');
+        }
+
+        transaction.update(verifRef, {
           status,
           reviewedAt: now,
           verifierUid: verifiedUser.uid,
           verifierId: verifiedUser.uid,
-          rejectionReason: rejectionReason || null,
-        },
-        { merge: true }
-      );
-
-      // 4. Update subject's trustPassports with server authority
-      const subjectPassportRef = adminDb.collection('trustPassports').doc(subjectUserId);
-      await subjectPassportRef.set(
-        {
+          rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
+        });
+        transaction.set(subjectPassportRef, {
           identityVerified: status === 'verified',
           updatedAt: now,
-        },
-        { merge: true }
-      );
-
-      // 5. Update subject's users document with server authority
-      const subjectUserRef = adminDb.collection('users').doc(subjectUserId);
-      await subjectUserRef.set(
-        {
+        }, { merge: true });
+        transaction.update(subjectUserRef, {
           identityVerified: status === 'verified',
           updatedAt: now,
-        },
-        { merge: true }
-      );
+        });
+      });
 
       // 6. Automatically recalculate and sync subject's public trust passport projection
       const syncResult = await recomputeAndSyncPublicTrustPassport(subjectUserId, verifiedUser.uid);
