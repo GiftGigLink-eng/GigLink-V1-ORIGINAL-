@@ -6,9 +6,11 @@ on:
     branches:
       - main
       - delivery-2/end-to-end-marketplace
+      - security/identity-review-queue-retry
   pull_request:
     branches:
       - main
+      - delivery-2/end-to-end-marketplace
   workflow_dispatch:
 
 permissions:
