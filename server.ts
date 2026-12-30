@@ -1959,7 +1959,14 @@ async function startServer() {
             verifierUid: verifiedUser.uid,
             verifierId: verifiedUser.uid,
             rejectionReason: status === 'rejected' ? normalizedRejectionReason : null,
+            trustSyncStatus: 'pending',
+            trustSyncUpdatedAt: now,
           });
+        }
+
+        // An exact terminal retry also reopens only the derived sync operation.
+        if (verification.status !== 'pending') {
+          transaction.update(verifRef, { trustSyncStatus: 'pending', trustSyncUpdatedAt: now });
         }
 
         // Identity is true if this review approves a document OR another approved
@@ -1970,8 +1977,6 @@ async function startServer() {
           const existingType = String(doc.data()?.documentType || '').toLowerCase();
           return allowedIdentityDocumentTypes.includes(existingType);
         });
-
-        transaction.update(verifRef, { trustSyncStatus: 'pending', trustSyncUpdatedAt: now });
         transaction.set(subjectPassportRef, {
           identityVerified: hasVerifiedIdentity,
           updatedAt: now,
