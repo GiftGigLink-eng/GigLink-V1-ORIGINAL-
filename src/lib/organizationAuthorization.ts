@@ -1,5 +1,6 @@
 export interface OrganizationAdminRecord {
   adminUserIds?: unknown;
+  verifiedStatus?: unknown;
 }
 
 /**
@@ -10,7 +11,7 @@ export function isOrganizationAdminMember(
   userId: string,
   organization: OrganizationAdminRecord | null | undefined
 ): boolean {
-  if (!userId || !organization || !Array.isArray(organization.adminUserIds)) {
+  if (!userId || !organization || organization.verifiedStatus !== true || !Array.isArray(organization.adminUserIds)) {
     return false;
   }
   return organization.adminUserIds.includes(userId);
