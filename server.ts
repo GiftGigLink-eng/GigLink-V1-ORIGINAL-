@@ -2082,10 +2082,6 @@ async function startServer() {
         });
       }
 
-      if (status === 'verified' && evidenceInspected !== true) {
-        return res.status(400).json({ error: 'The reviewer must explicitly confirm that the attached identity evidence was inspected before approval.' });
-      }
-
       const adminDb = getAdminFirestore();
       const now = new Date().toISOString();
       const normalizedRejectionReason =
@@ -2143,9 +2139,14 @@ async function startServer() {
             throw new IdentityReviewConflictError('This verification request has already been reviewed with a different decision.');
           }
         } else {
+          // Approval requires a reviewer inspection attestation on a new decision.
+          // Exact same-decision retries remain allowed to repair derived synchronization.
+          if (status === 'verified' && verification.status === 'pending' && evidenceInspected !== true) {
+            throw new IdentityReviewConflictError('The reviewer must explicitly confirm inspection before approving this identity evidence.');
+          }
+
           // Approval requires the server-validated, immutable evidence object attached
           // by finalize-evidence. Client-supplied metadata alone is never sufficient.
-          // Existing exact-decision retries remain allowed to repair derived synchronization.
           if (status === 'verified') {
             const expectedEvidencePath = identityEvidenceObjectPath(subjectUserId, verificationId);
             const allowedEvidenceTypes = ['image/jpeg', 'image/png', 'application/pdf'];
