@@ -1841,7 +1841,10 @@ async function startServer() {
         return {
           verificationId: doc.id,
           subjectUserId: String(data.userId || ''),
+          applicantName: typeof data.userDisplayName === 'string' ? data.userDisplayName : 'Applicant',
           documentType: String(data.documentType || 'unknown'),
+          maskedDocumentReference: typeof data.documentNumberMasked === 'string' ? data.documentNumberMasked : '',
+          evidenceNotes: typeof data.evidenceNotes === 'string' ? data.evidenceNotes : '',
           status: String(data.status || 'unknown'),
           rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : null,
           trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced',
