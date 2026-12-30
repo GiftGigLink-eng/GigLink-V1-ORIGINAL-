@@ -54,6 +54,7 @@ import {
 import { recomputeAndSyncPublicTrustPassport } from './src/server/serverTrustScoreService';
 import { IdentityReviewConflictError, isIdempotentIdentityReview } from './src/server/identityReviewConsistency';
 import { getAdminFirestore } from './src/server/firebaseAdmin';
+import { decodeIdentityReviewQueueCursor, encodeIdentityReviewQueueCursor } from './src/server/identityReviewQueueCursor';
 import { isOrganizationAdminMember } from './src/lib/organizationAuthorization';
 import { buildSanitizedAiContext } from './src/server/aiContextBuilder';
 import { defaultIlAiService } from './src/server/aiService';
@@ -1833,20 +1834,9 @@ async function startServer() {
       const adminDb = getAdminFirestore();
       const verifications = adminDb.collection('verifications');
       const pageSize = 50;
-      const rawCursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
-      let cursorState: { pending?: string | null; sync?: string | null } = {};
-      if (rawCursor) {
-        try {
-          const decoded = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
-          if (!decoded || typeof decoded !== 'object' ||
-              (decoded.pending !== undefined && decoded.pending !== null && (typeof decoded.pending !== 'string' || decoded.pending.length > 150)) ||
-              (decoded.sync !== undefined && decoded.sync !== null && (typeof decoded.sync !== 'string' || decoded.sync.length > 150))) {
-            throw new Error('Invalid cursor shape');
-          }
-          cursorState = decoded;
-        } catch {
-          return res.status(400).json({ error: 'Invalid review queue cursor.' });
-        }
+      const cursorState = decodeIdentityReviewQueueCursor(req.query.cursor);
+      if (!cursorState) {
+        return res.status(400).json({ error: 'Invalid review queue cursor.' });
       }
 
       const loadStream = async (statusField: string, statusValue: string, cursorId?: string) => {
@@ -1872,7 +1862,7 @@ async function startServer() {
         sync: syncPendingSnapshot.docs.length > pageSize ? syncPendingDocs[syncPendingDocs.length - 1]?.id : null,
       };
       const hasMore = nextCursorState.pending !== null || nextCursorState.sync !== null;
-      const nextCursor = hasMore ? Buffer.from(JSON.stringify(nextCursorState)).toString('base64url') : null;
+      const nextCursor = encodeIdentityReviewQueueCursor(nextCursorState);
 
       const uniqueDocs = new Map<string, any>();
       [...pendingDocs, ...syncPendingDocs].forEach((doc: any) => uniqueDocs.set(doc.id, doc));
