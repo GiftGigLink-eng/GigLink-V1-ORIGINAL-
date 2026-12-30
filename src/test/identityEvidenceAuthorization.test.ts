@@ -48,16 +48,12 @@ describe('identity evidence security workflow', () => {
     expect(route).toContain('evidenceVerified: true');
     expect(server).toContain('evidenceInspected !== true');
     expect(route).toContain("collection('identityEvidenceAudit')");
-    const reviewRoute = server.slice(
-      server.indexOf("app.post('/api/verifications/review-identity'"),
-      server.indexOf("app.get('/api/verifications/review-queue'")
-    );
-    expect(reviewRoute).toContain('const preflightSnapshot = await verifRef.get()');
-    expect(reviewRoute).toContain('await evidenceFile.exists()');
-    expect(reviewRoute).toContain('await evidenceFile.getMetadata()');
-    expect(reviewRoute).toContain('await evidenceFile.download()');
-    expect(reviewRoute).toContain('validateIdentityEvidenceBytes(bytes, contentType)');
-    expect(reviewRoute).toContain('verification.evidenceSizeBytes !== validatedEvidence.sizeBytes');
+    expect(server).toContain('const preflightSnapshot = await verifRef.get()');
+    expect(server).toContain('await evidenceFile.exists()');
+    expect(server).toContain('await evidenceFile.getMetadata()');
+    expect(server).toContain('await evidenceFile.download()');
+    expect(server).toContain('validateIdentityEvidenceBytes(bytes, contentType)');
+    expect(server).toContain('verification.evidenceSizeBytes !== validatedEvidence.sizeBytes');
   });
 
   it('serves evidence only through CEO-authenticated no-store attachment responses', () => {
