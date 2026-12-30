@@ -48,7 +48,7 @@ describe('Identity verification reviewer authorization', () => {
 
   it('keeps identity verified when another approved identity document exists', () => {
     expect(reviewRoute).toContain(".where('status', '==', 'verified')");
-    expect(reviewRoute).toContain('const hasVerifiedIdentity = status === \\'verified\\'');
+    expect(reviewRoute).toContain("const hasVerifiedIdentity = status === 'verified'");
     expect(reviewRoute).toContain('identityVerified: hasVerifiedIdentity');
   });
 
@@ -67,7 +67,7 @@ describe('Identity verification queue authorization and durable sync state', () 
   });
   it('returns only minimized review metadata and never raw identity evidence', () => {
     expect(queueRoute).toContain('verificationId: doc.id');
-    expect(queueRoute).toContain('subjectUserId: String(data.userId || \\'\\')');
+    expect(queueRoute).toContain("subjectUserId: String(data.userId || '')");
     expect(queueRoute).not.toMatch(/data\\.documentNumber(?!Masked)/);
     expect(queueRoute).not.toMatch(/data\\.evidence(?!Notes)/);
   });
