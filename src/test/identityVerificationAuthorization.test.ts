@@ -42,7 +42,7 @@ describe('Identity verification reviewer authorization', () => {
     expect(reviewRoute).toContain('evidenceInspected !== true');
     expect(reviewRoute).toContain('evidenceInspectedBy: verifiedUser.uid');
     expect(reviewRoute).toContain('identityEvidenceObjectPath(subjectUserId, verificationId)');
-    expect(reviewRoute).toContain('Existing exact-decision retries remain allowed.');
+    expect(reviewRoute).toContain('Exact same-decision retries remain allowed to repair derived synchronization.');
   });
 
   it('requires a bounded rejection reason for rejected requests', () => {
@@ -79,7 +79,9 @@ describe('Identity verification queue authorization and durable sync state', () 
     expect(queueRoute).toContain('verificationId: doc.id');
     expect(queueRoute).toContain("subjectUserId: String(data.userId || '')");
     expect(queueRoute).not.toMatch(/data\.documentNumber(?!Masked)/);
-    expect(queueRoute).not.toMatch(/data\.evidence(?!Notes)/);
+    expect(queueRoute).not.toMatch(/data\.evidenceObjectPath/);
+    expect(queueRoute).not.toMatch(/data\.evidenceBytes/);
+    expect(queueRoute).toContain('evidenceAvailable: data.evidenceVerified === true');
   });
   it('uses independent stable document-ID cursors for both active queue streams', () => {
     expect(queueRoute).toContain('decodeIdentityReviewQueueCursor(req.query.cursor)');
