@@ -1856,7 +1856,6 @@ async function startServer() {
 
         const objectPath = identityEvidenceObjectPath(verifiedUser.uid, verificationId);
         const file = getIdentityEvidenceBucket().file(objectPath);
-        uploadedObject = file;
         await file.save(bytes, {
           resumable: false,
           preconditionOpts: { ifGenerationMatch: 0 },
@@ -1865,6 +1864,7 @@ async function startServer() {
             cacheControl: 'private, no-store, max-age=0',
           },
         });
+        uploadedObject = file;
 
         const now = new Date().toISOString();
         await adminDb.runTransaction(async (transaction: any) => {
