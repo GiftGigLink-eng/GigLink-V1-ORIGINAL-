@@ -1845,13 +1845,10 @@ async function startServer() {
         return res.status(403).json({ error: 'Forbidden: You cannot review your own verification submission.' });
       }
 
-      // 2. Strict verifier authorization: Must be CEO, token admin, or token verifier
-      const isPrivilegedVerifier =
-        verifiedUser.isCeo ||
-        verifiedUser.claims?.role === 'admin' ||
-        verifiedUser.claims?.admin === true ||
-        verifiedUser.claims?.role === 'verifier' ||
-        verifiedUser.claims?.verifier === true;
+      // 2. Fail closed: only the server-configured platform owner is authorized.
+      // Generic role/verifier claims are not accepted until a server-managed verifier
+      // registry and its provisioning/revocation workflow are implemented.
+      const isPrivilegedVerifier = verifiedUser.isCeo;
 
       if (!isPrivilegedVerifier) {
         return res.status(403).json({
