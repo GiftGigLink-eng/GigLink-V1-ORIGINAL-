@@ -15,7 +15,7 @@ async function purgeExpiredIdentityEvidence() {
   let deleted = 0;
   for (const snapshot of expired.docs) {
     const record = snapshot.data();
-    if (!['verified', 'rejected'].includes(String(record.status)) || record.evidenceVerified !== true) continue;
+    if (!['pending', 'verified', 'rejected'].includes(String(record.status)) || record.evidenceVerified !== true) continue;
 
     const expectedPath = identityEvidenceObjectPath(String(record.userId || ''), snapshot.id);
     if (record.evidenceObjectPath !== expectedPath) {
