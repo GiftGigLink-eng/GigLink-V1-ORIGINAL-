@@ -23,6 +23,8 @@ describe('Admin identity verification page', () => {
     expect(page).toContain('Approval unavailable until secure identity evidence is attached and validated.');
     expect(page).toContain("review(item, 'verified')");
     expect(page).toContain('Approve after inspection');
+    expect(page).toContain('I inspected this document');
+    expect(page).toContain('inspectedEvidenceIds.includes(item.verificationId)');
   });
 
   it('appends cursor pages without duplicating existing review records', () => {
