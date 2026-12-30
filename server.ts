@@ -2138,14 +2138,23 @@ async function startServer() {
             throw new IdentityReviewConflictError('This verification request has already been reviewed with a different decision.');
           }
         } else {
-          // Fail closed: submissions currently contain only applicant-entered notes
-          // and a masked reference, not independently reviewable identity evidence.
-          // Do not grant verified status until a secure evidence-upload and reviewer
-          // validation workflow exists. Existing exact-decision retries remain allowed.
+          // Approval requires the server-validated, immutable evidence object attached
+          // by finalize-evidence. Client-supplied metadata alone is never sufficient.
           if (status === 'verified') {
-            throw new IdentityReviewConflictError(
-              'Approval is unavailable because this submission has no independently verified identity evidence.'
-            );
+            const expectedEvidencePath = identityEvidenceObjectPath(subjectUserId, verificationId);
+            const allowedEvidenceTypes = ['image/jpeg', 'image/png', 'application/pdf'];
+            if (
+              verification.evidenceVerified !== true ||
+              verification.evidenceObjectPath !== expectedEvidencePath ||
+              !allowedEvidenceTypes.includes(String(verification.evidenceContentType || '')) ||
+              !Number.isSafeInteger(verification.evidenceSizeBytes) ||
+              verification.evidenceSizeBytes <= 0 ||
+              verification.evidenceSizeBytes > 5 * 1024 * 1024
+            ) {
+              throw new IdentityReviewConflictError(
+                'Approval is unavailable until independently validated identity evidence is securely attached.'
+              );
+            }
           }
           transaction.update(verifRef, {
             status,
