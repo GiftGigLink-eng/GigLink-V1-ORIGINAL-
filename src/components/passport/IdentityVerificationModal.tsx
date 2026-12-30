@@ -137,7 +137,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
               <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong className="font-semibold text-slate-900 dark:text-white">Privacy note:</strong> Your raw document numbers and private identity data are NEVER exposed on your public Trust Passport (/p/:uid). Only the cryptographic verified state is visible.
+                <strong className="font-semibold text-slate-900 dark:text-white">Privacy note:</strong> Your identity document is stored privately and is not displayed on your public Trust Passport. Only authorized reviewers can retrieve it through the protected review service. Evidence is scheduled for deletion 90 days after upload or final review, whichever is later; the retention job must be scheduled before live use.
               </p>
             </div>
 
@@ -241,7 +241,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
                 className="mt-0.5 w-4 h-4 rounded-sm border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
               <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                I attest that I am <strong className="font-semibold">{userDisplayName}</strong> and that this document is genuine and legally registered to my person.
+                I attest that I am <strong className="font-semibold">{userDisplayName}</strong>, that this document is genuine and belongs to me, and consent to its private storage and authorized manual review under the stated 90-day retention period.
               </span>
             </label>
 
