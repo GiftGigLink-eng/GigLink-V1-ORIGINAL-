@@ -12,6 +12,17 @@ describe('identity evidence security workflow', () => {
     expect(storageRules).not.toContain('allow create:');
   });
 
+  it('prevents applicants from creating forged server-owned evidence metadata', () => {
+    const block = firestoreRules.slice(
+      firestoreRules.indexOf('match /verifications/{verifId}'),
+      firestoreRules.indexOf('match /organizations/{orgId}')
+    );
+    expect(block).toContain("incoming().keys().hasOnly([");
+    expect(block).toContain("'documentNumberMasked', 'evidenceNotes'");
+    expect(block).not.toContain("'evidenceVerified'");
+    expect(block).not.toContain("'evidenceObjectPath'");
+  });
+
   it('makes verification documents immutable to client updates', () => {
     const block = firestoreRules.slice(
       firestoreRules.indexOf('match /verifications/{verifId}'),
@@ -37,6 +48,16 @@ describe('identity evidence security workflow', () => {
     expect(route).toContain('evidenceVerified: true');
     expect(server).toContain('evidenceInspected !== true');
     expect(route).toContain("collection('identityEvidenceAudit')");
+    const reviewRoute = server.slice(
+      server.indexOf("app.post('/api/verifications/review-identity'"),
+      server.indexOf("app.get('/api/verifications/review-queue'")
+    );
+    expect(reviewRoute).toContain('const preflightSnapshot = await verifRef.get()');
+    expect(reviewRoute).toContain('await evidenceFile.exists()');
+    expect(reviewRoute).toContain('await evidenceFile.getMetadata()');
+    expect(reviewRoute).toContain('await evidenceFile.download()');
+    expect(reviewRoute).toContain('validateIdentityEvidenceBytes(bytes, contentType)');
+    expect(reviewRoute).toContain('verification.evidenceSizeBytes !== validatedEvidence.sizeBytes');
   });
 
   it('serves evidence only through CEO-authenticated no-store attachment responses', () => {
