@@ -1,0 +1,10 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Identity evidence is written and read only by the authenticated server
+    // through dedicated, audited endpoints. No browser SDK access is permitted.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

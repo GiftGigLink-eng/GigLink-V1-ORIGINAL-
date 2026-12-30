@@ -5,7 +5,7 @@ import { IdentityDocumentType } from '../../types';
 interface IdentityVerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (documentType: IdentityDocumentType, documentNumberMasked: string, evidenceNotes?: string) => Promise<void>;
+  onSubmit: (documentType: IdentityDocumentType, documentNumberMasked: string, evidenceNotes: string | undefined, evidenceFile: File) => Promise<void>;
   userDisplayName: string;
 }
 
@@ -18,6 +18,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
   const [docType, setDocType] = useState<IdentityDocumentType>('national_id');
   const [docNumber, setDocNumber] = useState('');
   const [notes, setNotes] = useState('');
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,10 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
     e.preventDefault();
     if (!docNumber.trim()) {
       setError('Please provide your official identification reference number.');
+      return;
+    }
+    if (!evidenceFile) {
+      setError('Please attach a clear JPEG, PNG, or PDF image of your selected identity document.');
       return;
     }
     if (!consent) {
@@ -46,7 +51,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
         ? `${'•'.repeat(Math.max(4, cleanNum.length - 4))} ${cleanNum.slice(-4)}`
         : `••• ${cleanNum}`;
 
-      await onSubmit(docType, masked, notes.trim() || undefined);
+      await onSubmit(docType, masked, notes.trim() || undefined, evidenceFile);
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
@@ -74,11 +79,6 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
       id: 'drivers_license',
       title: "Driver's License",
       desc: 'Official state or federal driver licensing identification',
-    },
-    {
-      id: 'voter_card',
-      title: "Voter's Registration Card",
-      desc: 'Official national voter registration credential',
     },
   ];
 
@@ -121,7 +121,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
               Verification Request Submitted!
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              Your official identification record has been safely encrypted and submitted to the verification audit queue.
+              Your identity document has been uploaded to private staging storage and its file signature was validated. An authorized reviewer must still inspect it before any approval.
             </p>
           </div>
         ) : (
@@ -137,7 +137,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
               <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong className="font-semibold text-slate-900 dark:text-white">Zero-Exposure Privacy Guarantee:</strong> Your raw document numbers and private identity data are NEVER exposed on your public Trust Passport (/p/:uid). Only the cryptographic verified state is visible.
+                <strong className="font-semibold text-slate-900 dark:text-white">Privacy note:</strong> Your identity document is stored privately and is not displayed on your public Trust Passport. Only authorized reviewers can retrieve it through the protected review service. Evidence is scheduled for deletion 90 days after upload or final review, whichever is later; the retention job must be scheduled before live use.
               </p>
             </div>
 
@@ -199,6 +199,23 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
               </p>
             </div>
 
+            {/* Required private identity evidence upload */}
+            <div className="space-y-1.5">
+              <label htmlFor="identity-evidence-file" className="block text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                Identity Document File (Required)
+              </label>
+              <input
+                id="identity-evidence-file"
+                type="file"
+                accept="image/jpeg,image/png,application/pdf"
+                onChange={(e) => setEvidenceFile(e.target.files?.[0] || null)}
+                className="w-full text-xs text-slate-700 dark:text-slate-200 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-indigo-700"
+                required
+              />
+              <p className="text-[10px] text-slate-500">JPEG, PNG, or PDF only. Maximum 5 MiB. Files are private; applicants cannot read, replace, or delete uploaded evidence.</p>
+              {evidenceFile && <p className="text-[10px] text-slate-500">Selected: {evidenceFile.name} ({Math.ceil(evidenceFile.size / 1024)} KiB)</p>}
+            </div>
+
             {/* Optional Evidence / Issuing Notes */}
             <div className="space-y-1.5">
               <label htmlFor="id-notes-input" className="block text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
@@ -224,7 +241,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
                 className="mt-0.5 w-4 h-4 rounded-sm border-slate-300 text-indigo-600 focus:ring-indigo-500"
               />
               <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                I attest that I am <strong className="font-semibold">{userDisplayName}</strong> and that this document is genuine and legally registered to my person.
+                I attest that I am <strong className="font-semibold">{userDisplayName}</strong>, that this document is genuine and belongs to me, and consent to its private storage and authorized manual review under the stated 90-day retention period.
               </span>
             </label>
 

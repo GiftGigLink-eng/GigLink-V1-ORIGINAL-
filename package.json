@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.cjs",
     "lint": "tsc --noEmit",
     "test": "NODE_ENV=test vitest run src/test/transcript.test.ts src/test/authHydration.test.ts && NODE_ENV=test tsx src/tests/runAllPhases.ts",
-    "test:emulator": "firebase emulators:exec --only firestore \"npx tsx src/tests/firestoreEmulatorPayments.test.ts\""
+    "test:emulator": "firebase emulators:exec --only firestore \"npx tsx src/tests/firestoreEmulatorPayments.test.ts\"",
+    "identity-evidence:purge": "tsx scripts/purgeIdentityEvidence.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

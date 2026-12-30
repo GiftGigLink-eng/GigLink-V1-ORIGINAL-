@@ -18,7 +18,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction, writeBatch } from 'firebase/firestore';
-import { auth, db } from '../config/firebase';
+import { app, auth, db } from '../config/firebase';
 import {
   UserProfile,
   UserPersona,
@@ -191,13 +191,15 @@ interface AuthContextType {
   submitIdentityVerification: (
     documentType: IdentityDocumentType,
     documentNumberMasked: string,
-    evidenceNotes?: string
+    evidenceNotes: string | undefined,
+    evidenceFile: File
   ) => Promise<void>;
   reviewIdentityVerification: (
     verificationId: string,
     subjectUserId: string,
     status: 'verified' | 'rejected',
-    rejectionReason?: string
+    rejectionReason?: string,
+    evidenceInspected?: boolean
   ) => Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }>;
   addProjectProof: (proof: Omit<ProjectProof, 'id' | 'verificationStatus' | 'verifierUid' | 'verifierName' | 'verifiedAt'>) => Promise<void>;
   updateProjectProof: (
@@ -1018,12 +1020,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const submitIdentityVerification = async (
     documentType: IdentityDocumentType,
     documentNumberMasked: string,
-    evidenceNotes?: string
+    evidenceNotes: string | undefined,
+    evidenceFile: File
   ) => {
     if (!user) throw new Error('User must be authenticated.');
+    if (app.options.projectId !== 'giglink-staging-44148' ||
+        app.options.storageBucket !== 'giglink-staging-44148.firebasestorage.app') {
+      throw new Error('Secure identity evidence upload is currently enabled only for the explicitly configured GigLink staging Storage bucket.');
+    }
+    if (!evidenceFile || evidenceFile.size <= 0 || evidenceFile.size > 5 * 1024 * 1024) {
+      throw new Error('Choose an identity document file between 1 byte and 5 MiB.');
+    }
+    if (!['image/jpeg', 'image/png', 'application/pdf'].includes(evidenceFile.type)) {
+      throw new Error('Only JPEG, PNG, or PDF identity documents are accepted.');
+    }
+
     const verifId = `verif_id_${user.uid}_${Date.now()}`;
     const verifRef = doc(db, 'verifications', verifId);
-
     const submission: IdentityVerificationSubmission = {
       verificationId: verifId,
       userId: user.uid,
@@ -1038,8 +1051,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await setDoc(verifRef, submission);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `verifications/${verifId}`);
+      const idToken = await user.getIdToken();
+      const response = await fetch(`/api/verifications/upload-evidence?verificationId=${encodeURIComponent(verifId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': evidenceFile.type, Authorization: `Bearer ${idToken}` },
+        body: evidenceFile,
+      });
+      const responseData = await response.json().catch(() => ({}));
+      if (!response.ok || responseData.evidenceAttached !== true) {
+        throw new Error(responseData.error || 'The uploaded file could not be securely uploaded and validated.');
+      }
+    } catch (err: any) {
+      console.error('[submitIdentityVerification] Evidence submission failed:', err?.message || 'unknown error');
+      throw new Error(err?.message || 'Failed to submit identity evidence. No approval is possible until evidence is securely attached and validated.');
     }
   };
 
@@ -1047,7 +1071,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     verificationId: string,
     subjectUserId: string,
     status: 'verified' | 'rejected',
-    rejectionReason?: string
+    rejectionReason?: string,
+    evidenceInspected = false
   ): Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }> => {
     if (!user) throw new Error('User must be authenticated to review.');
     if (user.uid === subjectUserId) {
@@ -1067,6 +1092,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           subjectUserId,
           status,
           rejectionReason: rejectionReason || null,
+          evidenceInspected,
         }),
       });
 

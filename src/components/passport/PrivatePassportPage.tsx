@@ -348,8 +348,8 @@ export const PrivatePassportPage: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl leading-relaxed">
                   {passport?.identityVerified
-                    ? 'Your official identification has been reviewed and verified against official registries. +40 trust points are permanently stamped.'
-                    : 'Submit your National Identity Number (NIN), International Passport, or Driver’s License for administrative review to instantly unlock +40 Trust Score points.'}
+                    ? 'Your submitted identity document has been inspected and approved by an authorized GigLink reviewer. +40 trust points are recorded.'
+                    : 'Submit a clear image or PDF of a government-issued identity document for authorized manual review. Approval is not automatic; a reviewer must inspect the evidence.'}
                 </p>
               </div>
             </div>

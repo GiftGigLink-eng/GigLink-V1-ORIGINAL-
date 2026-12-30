@@ -12,6 +12,7 @@
 import { getApps, initializeApp, App } from 'firebase-admin/app';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { getAuth, Auth } from 'firebase-admin/auth';
+import { getStorage } from 'firebase-admin/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const STAGING_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
@@ -47,6 +48,8 @@ export function getTargetProjectId(): string {
 let adminApp: App | null = null;
 let adminDb: Firestore | null = null;
 let adminAuth: Auth | null = null;
+type IdentityEvidenceBucket = ReturnType<ReturnType<typeof getStorage>['bucket']>;
+let identityEvidenceBucket: IdentityEvidenceBucket | null = null;
 
 export function getAdminApp(): App {
   if (!adminApp) {
@@ -84,4 +87,26 @@ export function getAdminFirestore(): Firestore {
     });
   }
   return adminDb;
+}
+
+/**
+ * Identity evidence is intentionally restricted to the explicitly provisioned
+ * staging bucket until the storage rules, reviewer workflow, and retention
+ * controls have been verified. Never infer or silently fall back to production.
+ */
+export function getIdentityEvidenceBucket(): IdentityEvidenceBucket {
+  if (getTargetProjectId() !== STAGING_FIREBASE_PROJECT_ID) {
+    throw new Error('Identity evidence storage is disabled outside the explicitly selected staging Firebase project.');
+  }
+
+  const bucketName = process.env.GIGLINK_IDENTITY_STORAGE_BUCKET?.trim();
+  const expectedBucketName = `${STAGING_FIREBASE_PROJECT_ID}.firebasestorage.app`;
+  if (!bucketName || bucketName !== expectedBucketName) {
+    throw new Error('Identity evidence storage requires GIGLINK_IDENTITY_STORAGE_BUCKET to explicitly match the provisioned staging bucket.');
+  }
+
+  if (!identityEvidenceBucket) {
+    identityEvidenceBucket = getStorage(getAdminApp()).bucket(bucketName);
+  }
+  return identityEvidenceBucket;
 }

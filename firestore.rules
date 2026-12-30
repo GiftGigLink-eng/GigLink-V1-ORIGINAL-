@@ -461,28 +461,21 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(verifId) && isValidVerification(incoming()) &&
                        incoming().userId == request.auth.uid &&
                        incoming().status == 'pending' &&
+                       incoming().keys().hasOnly([
+                         'verificationId', 'userId', 'userDisplayName', 'userEmail',
+                         'documentType', 'documentNumberMasked', 'evidenceNotes',
+                         'status', 'submittedAt'
+                       ]) &&
                        (!('verifierUid' in incoming()) || incoming().verifierUid == null) &&
                        (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
                        (!('rejectionReason' in incoming()) || incoming().rejectionReason == null);
 
-      // Updates: Applicant vs. Authorized Verifier paths
-      allow update: if isSignedIn() && isValidId(verifId) && (
-        // Verifier Path: MUST have verifier/admin claim, CANNOT be the subject, sets status to verified/rejected
-        (isAdmin() && request.auth.uid != existing().userId &&
-         (incoming().status == 'verified' || incoming().status == 'rejected') &&
-         incoming().verifierUid == request.auth.uid &&
-         incoming().userId == existing().userId &&
-         incoming().submittedAt == existing().submittedAt)
-        ||
-        // Applicant Path: Cannot change status, verifierUid, reviewedAt, or rejectionReason
-        (existing().userId == request.auth.uid &&
-         incoming().userId == existing().userId &&
-         incoming().status == existing().status &&
-         incoming().verifierUid == existing().verifierUid &&
-         incoming().reviewedAt == existing().reviewedAt &&
-         incoming().rejectionReason == existing().rejectionReason &&
-         incoming().submittedAt == existing().submittedAt)
-      );
+      // Review decisions are server-only (Firebase Admin SDK bypasses client rules).
+      // Even users with an admin custom claim must use the server-authorized review endpoint.
+      // Applicant updates may not change review state or reviewer-controlled fields.
+      // Identity submission documents are immutable to clients after creation.
+      // Evidence metadata and review outcomes are written only by trusted server code.
+      allow update: if false;
     }
 
     // ==========================================
