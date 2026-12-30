@@ -96,6 +96,17 @@ describe('Firestore identity and Trust Passport authorization (emulator)', () =>
     }));
   });
 
+  it('denies applicants from forging server-validated evidence metadata', async () => {
+    const db = env.authenticatedContext('subject_user').firestore();
+    await assertFails(updateDoc(doc(db, 'verifications', 'verification_1'), {
+      evidenceObjectPath: 'identityEvidence/subject_user/verification_1/document',
+      evidenceContentType: 'image/jpeg',
+      evidenceSizeBytes: 4,
+      evidenceUploadedAt: '2026-12-30T00:00:00.000Z',
+      evidenceVerified: true,
+    }));
+  });
+
   it('denies admin-claim clients from changing the verification review outcome directly', async () => {
     const db = env.authenticatedContext('reviewer_user', { admin: true, role: 'admin' }).firestore();
     await assertFails(updateDoc(doc(db, 'verifications', 'verification_1'), {
