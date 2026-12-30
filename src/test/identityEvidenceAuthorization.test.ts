@@ -38,6 +38,7 @@ describe('identity evidence security workflow', () => {
     expect(route).toContain("record.status !== 'pending'");
     expect(route).toContain('validateIdentityEvidenceBytes(bytes, contentType)');
     expect(route).toContain('evidenceVerified: true');
+    expect(server).toContain('evidenceInspected !== true');
     expect(route).toContain("collection('identityEvidenceAudit')");
   });
 
