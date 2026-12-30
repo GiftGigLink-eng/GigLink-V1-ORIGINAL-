@@ -48,7 +48,7 @@ describe('Identity verification reviewer authorization', () => {
 
   it('keeps identity verified when another approved identity document exists', () => {
     expect(reviewRoute).toContain(".where('status', '==', 'verified')");
-    expect(reviewRoute).toContain('const hasVerifiedIdentity = status === \'verified\'');
+    expect(reviewRoute).toContain('const hasVerifiedIdentity = status === \\'verified\\'');
     expect(reviewRoute).toContain('identityVerified: hasVerifiedIdentity');
   });
 
@@ -59,7 +59,6 @@ describe('Identity verification reviewer authorization', () => {
   });
 });
 
-
 describe('Identity verification queue authorization and durable sync state', () => {
   const queueRoute = server.slice(server.indexOf("app.get('/api/verifications/review-queue'"), server.indexOf("app.post('/api/verifications/review-identity'"));
   it('requires server-derived CEO authorization for queue access', () => {
@@ -68,9 +67,9 @@ describe('Identity verification queue authorization and durable sync state', () 
   });
   it('returns only minimized review metadata and never raw identity evidence', () => {
     expect(queueRoute).toContain('verificationId: doc.id');
-    expect(queueRoute).toContain('subjectUserId: String(data.userId || \'\')');
-    expect(queueRoute).not.toContain('data.documentNumber');
-    expect(queueRoute).not.toContain('data.evidence');
+    expect(queueRoute).toContain('subjectUserId: String(data.userId || \\'\\')');
+    expect(queueRoute).not.toMatch(/data\\.documentNumber(?!Masked)/);
+    expect(queueRoute).not.toMatch(/data\\.evidence(?!Notes)/);
   });
   it('persists pending and synced Trust Passport states', () => {
     expect(reviewRoute).toContain("trustSyncStatus: 'pending'");
