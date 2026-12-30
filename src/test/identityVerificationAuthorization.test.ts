@@ -83,6 +83,7 @@ describe('Identity verification queue authorization and durable sync state', () 
     expect(queueRoute).toContain('cursorState.sync');
     expect(queueRoute).toContain('FieldPath.documentId()');
     expect(queueRoute).toContain('query.startAfter(cursorSnapshot)');
+    expect(queueRoute).toContain('encodeIdentityReviewQueueCursor(nextCursorState)');
     expect(queueRoute).toContain('nextCursor');
     expect(queueRoute).toContain('pageSize + 1');
     expect(queueRoute).not.toContain('pendingHasMore');
