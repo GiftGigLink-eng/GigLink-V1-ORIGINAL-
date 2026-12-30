@@ -199,7 +199,8 @@ interface AuthContextType {
     verificationId: string,
     subjectUserId: string,
     status: 'verified' | 'rejected',
-    rejectionReason?: string
+    rejectionReason?: string,
+    evidenceInspected?: boolean
   ) => Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }>;
   addProjectProof: (proof: Omit<ProjectProof, 'id' | 'verificationStatus' | 'verifierUid' | 'verifierName' | 'verifiedAt'>) => Promise<void>;
   updateProjectProof: (
@@ -1076,7 +1077,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     verificationId: string,
     subjectUserId: string,
     status: 'verified' | 'rejected',
-    rejectionReason?: string
+    rejectionReason?: string,
+    evidenceInspected = false
   ): Promise<{ trustSyncPending: boolean; trustScore?: number; trustTier?: string }> => {
     if (!user) throw new Error('User must be authenticated to review.');
     if (user.uid === subjectUserId) {
@@ -1096,6 +1098,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           subjectUserId,
           status,
           rejectionReason: rejectionReason || null,
+          evidenceInspected,
         }),
       });
 
