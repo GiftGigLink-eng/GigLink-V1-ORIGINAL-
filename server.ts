@@ -1821,78 +1821,94 @@ async function startServer() {
     }
   });
 
-  // Identity evidence upload finalization. The browser may create one object using
-  // Storage rules; only this endpoint validates file bytes and records the trusted pointer.
-  app.post('/api/verifications/finalize-evidence', async (req: Request, res: Response) => {
-    try {
-      const authHeader = req.headers.authorization;
-      if (!authHeader?.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required.' });
-      const verifiedUser = await verifyFirebaseIdToken(authHeader.substring(7).trim());
-      if (!verifiedUser) return res.status(401).json({ error: 'Invalid or expired authentication token.' });
+  // Identity evidence upload is server-mediated: browser Storage reads/writes are denied.
+  app.post(
+    '/api/verifications/upload-evidence',
+    express.raw({ type: ['image/jpeg', 'image/png', 'application/pdf'], limit: '5mb' }),
+    async (req: Request, res: Response) => {
+      let uploadedObject: any = null;
+      let committed = false;
+      try {
+        const authHeader = req.headers.authorization;
+        if (!authHeader?.startsWith('Bearer ')) return res.status(401).json({ error: 'Authentication required.' });
+        const verifiedUser = await verifyFirebaseIdToken(authHeader.substring(7).trim());
+        if (!verifiedUser) return res.status(401).json({ error: 'Invalid or expired authentication token.' });
 
-      const verificationId = typeof req.body?.verificationId === 'string' ? req.body.verificationId.trim() : '';
-      if (!/^[A-Za-z0-9_-]{1,150}$/.test(verificationId)) return res.status(400).json({ error: 'Invalid verification identifier.' });
+        const verificationId = typeof req.query.verificationId === 'string' ? req.query.verificationId.trim() : '';
+        if (!/^[A-Za-z0-9_-]{1,150}$/.test(verificationId)) return res.status(400).json({ error: 'Invalid verification identifier.' });
+        if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'Upload must be a JPEG, PNG, or PDF file.' });
 
-      const adminDb = getAdminFirestore();
-      const verificationRef = adminDb.collection('verifications').doc(verificationId);
-      const snapshot = await verificationRef.get();
-      if (!snapshot.exists) return res.status(404).json({ error: 'Verification submission not found.' });
-      const record = snapshot.data() || {};
-      if (record.userId !== verifiedUser.uid) return res.status(403).json({ error: 'You can only attach evidence to your own submission.' });
-      if (record.status !== 'pending') return res.status(409).json({ error: 'Evidence can only be attached to a pending submission.' });
+        const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+        const bytes = req.body as Buffer;
+        const validation = validateIdentityEvidenceBytes(bytes, contentType);
+        if (!validation.valid) return res.status(400).json({ error: validation.reason });
 
-      const objectPath = identityEvidenceObjectPath(verifiedUser.uid, verificationId);
-      if (record.evidenceObjectPath && record.evidenceObjectPath !== objectPath) {
-        return res.status(409).json({ error: 'Evidence is already attached to this submission.' });
-      }
-
-      const file = getIdentityEvidenceBucket().file(objectPath);
-      const [exists] = await file.exists();
-      if (!exists) return res.status(404).json({ error: 'Uploaded evidence file was not found.' });
-      const [metadata] = await file.getMetadata();
-      const size = Number(metadata.size || 0);
-      const contentType = metadata.contentType;
-      if (!Number.isSafeInteger(size) || size <= 0 || size > 5 * 1024 * 1024) {
-        return res.status(400).json({ error: 'Evidence must be between 1 byte and 5 MiB.' });
-      }
-      const [bytes] = await file.download();
-      const validation = validateIdentityEvidenceBytes(bytes, contentType);
-      if (!validation.valid) return res.status(400).json({ error: validation.reason });
-
-      const now = new Date().toISOString();
-      await adminDb.runTransaction(async (transaction: any) => {
-        const current = await transaction.get(verificationRef);
-        const data = current.data() || {};
-        if (!current.exists || data.userId !== verifiedUser.uid || data.status !== 'pending') {
-          throw new Error('Verification submission is no longer eligible for evidence attachment.');
+        const adminDb = getAdminFirestore();
+        const verificationRef = adminDb.collection('verifications').doc(verificationId);
+        const snapshot = await verificationRef.get();
+        if (!snapshot.exists) return res.status(404).json({ error: 'Verification submission not found.' });
+        const record = snapshot.data() || {};
+        if (record.userId !== verifiedUser.uid) return res.status(403).json({ error: 'You can only attach evidence to your own submission.' });
+        if (record.status !== 'pending') return res.status(409).json({ error: 'Evidence can only be attached to a pending submission.' });
+        if (record.evidenceObjectPath || record.evidenceVerified === true) {
+          return res.status(409).json({ error: 'Identity evidence is already attached to this submission.' });
         }
-        if (data.evidenceObjectPath && data.evidenceObjectPath !== objectPath) {
-          throw new Error('Evidence is already attached to this submission.');
-        }
-        transaction.update(verificationRef, {
-          evidenceObjectPath: objectPath,
-          evidenceContentType: contentType,
-          evidenceSizeBytes: size,
-          evidenceUploadedAt: now,
-          evidenceVerified: true,
-          evidenceVerifiedAt: now,
-          evidenceRetentionUntil: identityEvidenceRetentionDeadline(new Date(now)),
+
+        const objectPath = identityEvidenceObjectPath(verifiedUser.uid, verificationId);
+        const file = getIdentityEvidenceBucket().file(objectPath);
+        uploadedObject = file;
+        await file.save(bytes, {
+          resumable: false,
+          preconditionOpts: { ifGenerationMatch: 0 },
+          metadata: {
+            contentType,
+            cacheControl: 'private, no-store, max-age=0',
+          },
         });
-      });
 
-      await adminDb.collection('identityEvidenceAudit').add({
-        event: 'evidence_validated',
-        verificationId,
-        subjectUserId: verifiedUser.uid,
-        actorUid: verifiedUser.uid,
-        createdAt: now,
-      });
-      return res.status(200).json({ success: true, evidenceAttached: true });
-    } catch (err: any) {
-      console.error('[Identity Evidence] Finalization failed:', err?.message || 'unknown error');
-      return res.status(500).json({ error: 'Unable to validate and attach identity evidence.' });
+        const now = new Date().toISOString();
+        await adminDb.runTransaction(async (transaction: any) => {
+          const current = await transaction.get(verificationRef);
+          const data = current.data() || {};
+          if (!current.exists || data.userId !== verifiedUser.uid || data.status !== 'pending' || data.evidenceObjectPath) {
+            throw new Error('Verification submission is no longer eligible for evidence attachment.');
+          }
+          transaction.update(verificationRef, {
+            evidenceObjectPath: objectPath,
+            evidenceContentType: contentType,
+            evidenceSizeBytes: bytes.byteLength,
+            evidenceUploadedAt: now,
+            evidenceVerified: true,
+            evidenceVerifiedAt: now,
+            evidenceRetentionUntil: identityEvidenceRetentionDeadline(new Date(now)),
+          });
+        });
+        committed = true;
+
+        try {
+          await adminDb.collection('identityEvidenceAudit').add({
+            event: 'evidence_uploaded_and_validated',
+            verificationId,
+            subjectUserId: verifiedUser.uid,
+            actorUid: verifiedUser.uid,
+            createdAt: now,
+          });
+        } catch (auditError: any) {
+          console.error('[Identity Evidence] Audit write failed:', auditError?.message || 'unknown error');
+        }
+        return res.status(201).json({ success: true, evidenceAttached: true });
+      } catch (err: any) {
+        if (uploadedObject && !committed) {
+          try { await uploadedObject.delete({ ignoreNotFound: true }); } catch { /* preserve the original failure */ }
+        }
+        if (err?.code === 412 || err?.code === 409) {
+          return res.status(409).json({ error: 'Evidence already exists for this verification submission.' });
+        }
+        console.error('[Identity Evidence] Upload failed:', err?.message || 'unknown error');
+        return res.status(500).json({ error: 'Unable to securely upload and validate identity evidence.' });
+      }
     }
-  });
+  );
 
   // CEO-only evidence retrieval. Never issue public or long-lived download URLs.
   app.get('/api/verifications/:verificationId/evidence', async (req: Request, res: Response) => {
