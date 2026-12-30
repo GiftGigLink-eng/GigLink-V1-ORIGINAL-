@@ -18,7 +18,6 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction, writeBatch } from 'firebase/firestore';
-import { getStorage, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { app, auth, db } from '../config/firebase';
 import {
   UserProfile,
@@ -1052,20 +1051,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await setDoc(verifRef, submission);
-      const objectPath = `identityEvidence/${user.uid}/${verifId}/document`;
-      await uploadBytes(storageRef(getStorage(app), objectPath), evidenceFile, {
-        contentType: evidenceFile.type,
-        customMetadata: { verificationId: verifId },
-      });
       const idToken = await user.getIdToken();
-      const response = await fetch('/api/verifications/finalize-evidence', {
+      const response = await fetch(`/api/verifications/upload-evidence?verificationId=${encodeURIComponent(verifId)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ verificationId: verifId }),
+        headers: { 'Content-Type': evidenceFile.type, Authorization: `Bearer ${idToken}` },
+        body: evidenceFile,
       });
       const responseData = await response.json().catch(() => ({}));
       if (!response.ok || responseData.evidenceAttached !== true) {
-        throw new Error(responseData.error || 'The uploaded file could not be validated and attached.');
+        throw new Error(responseData.error || 'The uploaded file could not be securely uploaded and validated.');
       }
     } catch (err: any) {
       console.error('[submitIdentityVerification] Evidence submission failed:', err?.message || 'unknown error');
