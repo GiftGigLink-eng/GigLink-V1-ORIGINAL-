@@ -123,7 +123,7 @@ export const AdminVerificationsPage: React.FC = () => {
             {item.rejectionReason && <p className="mt-2 text-xs text-slate-500">Recorded reason: {item.rejectionReason}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {pending ? <>
-                <button type="button" disabled={!!busyId} onClick={() => void review(item, 'verified')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
+                <span className="self-center text-xs font-semibold text-amber-700 dark:text-amber-300">Approval unavailable until secure identity evidence is attached and reviewable.</span>
                 <button type="button" disabled={!!busyId} onClick={() => void review(item, 'rejected')} className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
               </> : syncPending ? <button type="button" disabled={!!busyId} onClick={() => void review(item, item.status as 'verified' | 'rejected')} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5" />Retry sync</button> : <span className="text-xs text-emerald-600">Review and synchronization complete</span>}
               {busyId === item.verificationId && <span className="self-center text-xs text-slate-500">Processing…</span>}
