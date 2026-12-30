@@ -1829,8 +1829,14 @@ async function startServer() {
       if (!verifiedUser) return res.status(401).json({ error: 'Unauthorized: Invalid or expired authentication token.' });
       if (!verifiedUser.isCeo) return res.status(403).json({ error: 'Forbidden: CEO authorization required.' });
 
-      const snapshot = await getAdminFirestore().collection('verifications').limit(200).get();
-      const requests = snapshot.docs.map((doc: any) => {
+      const verifications = getAdminFirestore().collection('verifications');
+      const [pendingSnapshot, syncPendingSnapshot] = await Promise.all([
+        verifications.where('status', '==', 'pending').limit(200).get(),
+        verifications.where('trustSyncStatus', '==', 'pending').limit(200).get(),
+      ]);
+      const uniqueDocs = new Map<string, any>();
+      [...pendingSnapshot.docs, ...syncPendingSnapshot.docs].forEach((doc: any) => uniqueDocs.set(doc.id, doc));
+      const requests = Array.from(uniqueDocs.values()).map((doc: any) => {
         const data = doc.data() || {};
         return {
           verificationId: doc.id,
@@ -1842,8 +1848,7 @@ async function startServer() {
           submittedAt: data.submittedAt || data.createdAt || null,
         };
       }).filter((item: any) =>
-        ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase()) &&
-        (item.status === 'pending' || item.trustSyncStatus === 'pending')
+        ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase())
       );
       return res.json({ success: true, requests });
     } catch (err: any) {
