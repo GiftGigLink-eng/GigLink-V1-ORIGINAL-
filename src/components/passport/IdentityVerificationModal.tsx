@@ -116,7 +116,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
               Verification Request Submitted!
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              Your official identification record has been safely encrypted and submitted to the verification audit queue.
+              Your request has been submitted with a masked document reference and your notes. No identity document image or official evidence is attached yet, so approval is not currently available.
             </p>
           </div>
         ) : (
@@ -132,7 +132,7 @@ export const IdentityVerificationModal: React.FC<IdentityVerificationModalProps>
             <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-xl flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300">
               <Lock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                <strong className="font-semibold text-slate-900 dark:text-white">Zero-Exposure Privacy Guarantee:</strong> Your raw document numbers and private identity data are NEVER exposed on your public Trust Passport (/p/:uid). Only the cryptographic verified state is visible.
+                <strong className="font-semibold text-slate-900 dark:text-white">Privacy note:</strong> Your raw document numbers and private identity data are NEVER exposed on your public Trust Passport (/p/:uid). Only the cryptographic verified state is visible.
               </p>
             </div>
 
