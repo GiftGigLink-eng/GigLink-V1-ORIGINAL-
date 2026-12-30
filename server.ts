@@ -2116,6 +2116,47 @@ async function startServer() {
       const subjectPassportRef = adminDb.collection('trustPassports').doc(subjectUserId);
       const subjectUserRef = adminDb.collection('users').doc(subjectUserId);
 
+      // Before a new approval, re-open the actual private object and revalidate its
+      // metadata and bytes. Firestore evidence flags alone are not proof that the
+      // object still exists or remains intact.
+      let validatedEvidence: { path: string; contentType: string; sizeBytes: number } | null = null;
+      if (status === 'verified') {
+        const preflightSnapshot = await verifRef.get();
+        if (!preflightSnapshot.exists) {
+          return res.status(404).json({ error: 'Verification request not found.' });
+        }
+        const preflight = preflightSnapshot.data() || {};
+        if (preflight.userId !== subjectUserId) {
+          return res.status(403).json({ error: 'Verification request does not belong to the specified subject.' });
+        }
+        if (preflight.status === 'pending') {
+          const expectedPath = identityEvidenceObjectPath(subjectUserId, verificationId);
+          if (preflight.evidenceVerified !== true || preflight.evidenceObjectPath !== expectedPath) {
+            return res.status(409).json({ error: 'Approval is unavailable until independently validated identity evidence is securely attached.' });
+          }
+          const evidenceFile = getIdentityEvidenceBucket().file(expectedPath);
+          const [exists] = await evidenceFile.exists();
+          if (!exists) {
+            return res.status(409).json({ error: 'The attached identity evidence is no longer available. Request a new submission.' });
+          }
+          const [metadata] = await evidenceFile.getMetadata();
+          const [bytes] = await evidenceFile.download();
+          const contentType = String(metadata.contentType || '').toLowerCase();
+          const sizeBytes = Number(metadata.size);
+          const validation = validateIdentityEvidenceBytes(bytes, contentType);
+          if (
+            !validation.valid ||
+            !Number.isSafeInteger(sizeBytes) ||
+            sizeBytes !== bytes.byteLength ||
+            sizeBytes !== preflight.evidenceSizeBytes ||
+            contentType !== preflight.evidenceContentType
+          ) {
+            return res.status(409).json({ error: 'Stored identity evidence failed integrity validation. Approval is blocked.' });
+          }
+          validatedEvidence = { path: expectedPath, contentType, sizeBytes };
+        }
+      }
+
       await adminDb.runTransaction(async (transaction: any) => {
         const verifiedIdentityQuery = adminDb.collection('verifications')
           .where('userId', '==', subjectUserId)
@@ -2168,8 +2209,12 @@ async function startServer() {
             const expectedEvidencePath = identityEvidenceObjectPath(subjectUserId, verificationId);
             const allowedEvidenceTypes = ['image/jpeg', 'image/png', 'application/pdf'];
             if (
+              !validatedEvidence ||
+              validatedEvidence.path !== expectedEvidencePath ||
               verification.evidenceVerified !== true ||
-              verification.evidenceObjectPath !== expectedEvidencePath ||
+              verification.evidenceObjectPath !== validatedEvidence.path ||
+              verification.evidenceContentType !== validatedEvidence.contentType ||
+              verification.evidenceSizeBytes !== validatedEvidence.sizeBytes ||
               !allowedEvidenceTypes.includes(String(verification.evidenceContentType || '')) ||
               !Number.isSafeInteger(verification.evidenceSizeBytes) ||
               verification.evidenceSizeBytes <= 0 ||
