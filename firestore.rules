@@ -461,6 +461,11 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(verifId) && isValidVerification(incoming()) &&
                        incoming().userId == request.auth.uid &&
                        incoming().status == 'pending' &&
+                       incoming().keys().hasOnly([
+                         'verificationId', 'userId', 'userDisplayName', 'userEmail',
+                         'documentType', 'documentNumberMasked', 'evidenceNotes',
+                         'status', 'submittedAt'
+                       ]) &&
                        (!('verifierUid' in incoming()) || incoming().verifierUid == null) &&
                        (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
                        (!('rejectionReason' in incoming()) || incoming().rejectionReason == null);
