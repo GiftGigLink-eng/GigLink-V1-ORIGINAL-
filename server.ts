@@ -7,6 +7,7 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import path from 'path';
+import { FieldPath } from 'firebase-admin/firestore';
 import { GoogleGenAI } from '@google/genai';
 import firebaseConfig from './firebase-applet-config.json';
 import { resolveFirebaseApiKey } from './src/lib/firebaseConfig';
@@ -1850,7 +1851,7 @@ async function startServer() {
 
       const loadStream = async (statusField: string, statusValue: string, cursorId?: string) => {
         let query: any = verifications.where(statusField, '==', statusValue)
-          .orderBy(adminDb.FieldPath.documentId());
+          .orderBy(FieldPath.documentId());
         if (cursorId) {
           const cursorSnapshot = await verifications.doc(cursorId).get();
           if (!cursorSnapshot.exists) throw new Error('Review queue cursor is no longer valid.');
