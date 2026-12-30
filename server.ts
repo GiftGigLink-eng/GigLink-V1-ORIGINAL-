@@ -1983,6 +1983,15 @@ async function startServer() {
             throw new IdentityReviewConflictError('This verification request has already been reviewed with a different decision.');
           }
         } else {
+          // Fail closed: submissions currently contain only applicant-entered notes
+          // and a masked reference, not independently reviewable identity evidence.
+          // Do not grant verified status until a secure evidence-upload and reviewer
+          // validation workflow exists. Existing exact-decision retries remain allowed.
+          if (status === 'verified') {
+            throw new IdentityReviewConflictError(
+              'Approval is unavailable because this submission has no independently verified identity evidence.'
+            );
+          }
           transaction.update(verifRef, {
             status,
             reviewedAt: now,
