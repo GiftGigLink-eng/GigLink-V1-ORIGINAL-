@@ -165,7 +165,8 @@ export async function verifyPaymentToken(idToken: string): Promise<VerifiedPayme
     const adminAuth = getAdminAuth();
     // verifyIdToken cryptographically verifies RS256 signature against Google public keys,
     // verifies expiration (exp), issuer (iss), and audience (aud: targetProjectId)
-    const decodedToken = await adminAuth.verifyIdToken(token);
+    // Reject tokens whose Firebase sessions have been explicitly revoked or whose users are disabled.
+    const decodedToken = await adminAuth.verifyIdToken(token, true);
 
     if (!decodedToken) {
       return null;
