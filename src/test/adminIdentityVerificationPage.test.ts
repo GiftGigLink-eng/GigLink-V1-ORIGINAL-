@@ -20,6 +20,14 @@ describe('Admin identity verification page', () => {
     expect(page).toContain("review(item, 'rejected')");
   });
 
+  it('appends cursor pages without duplicating existing review records', () => {
+    expect(page).toContain('data.pagination?.nextCursor');
+    expect(page).toContain('data.pagination?.hasMore === true');
+    expect(page).toContain('loadQueue(nextCursor, true)');
+    expect(page).toContain('Load more reviews');
+    expect(page).toContain('existing.verificationId === item.verificationId');
+  });
+
   it('exposes a durable retry action for terminal reviews with pending sync', () => {
     expect(page).toContain("item.trustSyncStatus === 'pending'");
     expect(page).toContain('Retry sync');
