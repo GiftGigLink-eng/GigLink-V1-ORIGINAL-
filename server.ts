@@ -1830,13 +1830,18 @@ async function startServer() {
       if (!verifiedUser.isCeo) return res.status(403).json({ error: 'Forbidden: CEO authorization required.' });
 
       const verifications = getAdminFirestore().collection('verifications');
-      const [pendingSnapshot, syncPendingSnapshot] = await Promise.all([
-        verifications.where('status', '==', 'pending').limit(200).get(),
-        verifications.where('trustSyncStatus', '==', 'pending').limit(200).get(),
+      // Fetch one extra item per stream so the reviewer can see when a page is
+      // incomplete. This is an explicit bounded first page, not silent truncation.
+      const [pendingSnapshot, syncPendingSnapshot, verifiedSnapshot, rejectedSnapshot] = await Promise.all([
+        verifications.where('status', '==', 'pending').limit(201).get(),
+        verifications.where('trustSyncStatus', '==', 'pending').limit(201).get(),
+        verifications.where('status', '==', 'verified').limit(201).get(),
+        verifications.where('status', '==', 'rejected').limit(201).get(),
       ]);
       const uniqueDocs = new Map<string, any>();
-      [...pendingSnapshot.docs, ...syncPendingSnapshot.docs].forEach((doc: any) => uniqueDocs.set(doc.id, doc));
-      const requests = Array.from(uniqueDocs.values()).map((doc: any) => {
+      [...pendingSnapshot.docs.slice(0, 200), ...syncPendingSnapshot.docs.slice(0, 200)]
+        .forEach((doc: any) => uniqueDocs.set(doc.id, doc));
+      const toQueueItem = (doc: any) => {
         const data = doc.data() || {};
         return {
           verificationId: doc.id,
@@ -1850,10 +1855,32 @@ async function startServer() {
           trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced',
           submittedAt: data.submittedAt || data.createdAt || null,
         };
+      };
+      const requests = Array.from(uniqueDocs.values()).map(toQueueItem).filter((item: any) =>
+        ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase())
+      );
+
+      // Historical terminal reviews without a sync field have unknown sync state.
+      // Surface them separately for manual reconciliation; never auto-retry them.
+      const legacyDocs = [...verifiedSnapshot.docs, ...rejectedSnapshot.docs]
+        .filter((doc: any) => !Object.prototype.hasOwnProperty.call(doc.data() || {}, 'trustSyncStatus'));
+      const legacyAudit = legacyDocs.slice(0, 200).map((doc: any) => {
+        const item = toQueueItem(doc);
+        return { ...item, trustSyncStatus: 'unknown_legacy', requiresManualSyncAudit: true };
       }).filter((item: any) =>
         ['national_id', 'passport', 'drivers_license'].includes(item.documentType.toLowerCase())
       );
-      return res.json({ success: true, requests });
+      return res.json({
+        success: true,
+        requests,
+        legacyAudit,
+        pagination: {
+          pendingHasMore: pendingSnapshot.docs.length > 200,
+          syncPendingHasMore: syncPendingSnapshot.docs.length > 200,
+          legacyAuditHasMore: legacyDocs.length > 200 ||
+            verifiedSnapshot.docs.length > 200 || rejectedSnapshot.docs.length > 200,
+        },
+      });
     } catch (err: any) {
       console.error('[Identity Review Queue] Failed to load queue:', err);
       return res.status(500).json({ error: 'Failed to load identity review queue.' });
