@@ -12,7 +12,7 @@ interface AdminVerificationDrawerProps {
     subjectUserId: string,
     status: 'verified' | 'rejected',
     reason?: string
-  ) => Promise<void>;
+  ) => Promise<{ trustSyncPending: boolean }>;
   currentUserId: string;
 }
 
@@ -26,6 +26,8 @@ export const AdminVerificationDrawer: React.FC<AdminVerificationDrawerProps> = (
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<Record<string, string>>({});
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!isOpen) return;
@@ -62,8 +64,16 @@ export const AdminVerificationDrawer: React.FC<AdminVerificationDrawerProps> = (
   const handleApprove = async (item: IdentityVerificationSubmission) => {
     setProcessingId(item.verificationId);
     try {
-      await onReview(item.verificationId, item.userId, 'verified');
-    } catch (err) {
+      setReviewErrors((current) => ({ ...current, [item.verificationId]: '' }));
+      const result = await onReview(item.verificationId, item.userId, 'verified');
+      setReviewNotice((current) => ({
+        ...current,
+        [item.verificationId]: result.trustSyncPending
+          ? 'Identity review saved. Trust Passport synchronization is pending; retry this same approval to synchronize it.'
+          : 'Identity review saved and Trust Passport synchronized.',
+      }));
+    } catch (err: any) {
+      setReviewErrors((current) => ({ ...current, [item.verificationId]: err?.message || 'Identity review failed.' }));
       console.error(err);
     } finally {
       setProcessingId(null);
@@ -73,15 +83,23 @@ export const AdminVerificationDrawer: React.FC<AdminVerificationDrawerProps> = (
   const handleConfirmReject = async (item: IdentityVerificationSubmission) => {
     setProcessingId(item.verificationId);
     try {
-      await onReview(
+      setReviewErrors((current) => ({ ...current, [item.verificationId]: '' }));
+      const result = await onReview(
         item.verificationId,
         item.userId,
         'rejected',
         rejectReason.trim() || 'Document could not be validated against official register.'
       );
+      setReviewNotice((current) => ({
+        ...current,
+        [item.verificationId]: result.trustSyncPending
+          ? 'Identity review saved. Trust Passport synchronization is pending; retry this same rejection to synchronize it.'
+          : 'Identity review saved and Trust Passport synchronized.',
+      }));
       setRejectingId(null);
       setRejectReason('');
-    } catch (err) {
+    } catch (err: any) {
+      setReviewErrors((current) => ({ ...current, [item.verificationId]: err?.message || 'Identity review failed.' }));
       console.error(err);
     } finally {
       setProcessingId(null);
@@ -200,6 +218,19 @@ export const AdminVerificationDrawer: React.FC<AdminVerificationDrawerProps> = (
                     {item.rejectionReason && (
                       <div className="text-[11px] text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 p-2 rounded">
                         <strong>Rejection Reason:</strong> {item.rejectionReason}
+                      </div>
+                    )}
+
+                    {reviewNotice[item.verificationId] && (
+                      <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 p-2 rounded" role="status">
+                        <RefreshCw className="w-3 h-3 inline mr-1" />
+                        {reviewNotice[item.verificationId]}
+                      </div>
+                    )}
+                    {reviewErrors[item.verificationId] && (
+                      <div className="text-[11px] text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 p-2 rounded" role="alert">
+                        <AlertCircle className="w-3 h-3 inline mr-1" />
+                        {reviewErrors[item.verificationId]}
                       </div>
                     )}
 
