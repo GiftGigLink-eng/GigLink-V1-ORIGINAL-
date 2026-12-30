@@ -1852,7 +1852,7 @@ async function startServer() {
           evidenceNotes: typeof data.evidenceNotes === 'string' ? data.evidenceNotes : '',
           status: String(data.status || 'unknown'),
           rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : null,
-          trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced',
+          trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : data.trustSyncStatus === 'synced' ? 'synced' : 'unknown',
           submittedAt: data.submittedAt || data.createdAt || null,
         };
       };
