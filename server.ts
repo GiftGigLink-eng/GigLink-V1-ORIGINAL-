@@ -2163,7 +2163,7 @@ async function startServer() {
           }
 
           // Approval requires the server-validated, immutable evidence object attached
-          // by finalize-evidence. Client-supplied metadata alone is never sufficient.
+          // by upload-evidence. Client-supplied metadata alone is never sufficient.
           if (status === 'verified') {
             const expectedEvidencePath = identityEvidenceObjectPath(subjectUserId, verificationId);
             const allowedEvidenceTypes = ['image/jpeg', 'image/png', 'application/pdf'];
