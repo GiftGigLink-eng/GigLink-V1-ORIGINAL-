@@ -1876,6 +1876,7 @@ async function startServer() {
           evidenceUploadedAt: now,
           evidenceVerified: true,
           evidenceVerifiedAt: now,
+          evidenceRetentionUntil: identityEvidenceRetentionDeadline(new Date(now)),
         });
       });
 
