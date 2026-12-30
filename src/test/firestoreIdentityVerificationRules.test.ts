@@ -29,4 +29,14 @@ describe('Firestore identity verification authority', () => {
     expect(passportBlock).toContain('incoming().identityVerified == existing().identityVerified');
     expect(passportBlock).not.toContain('isVerifier()');
   });
+
+  it('validates the exact masked-document field written by the submission flow', () => {
+    const verificationValidator = rules.slice(
+      rules.indexOf('function isValidVerification'),
+      rules.indexOf('function isValidOrganization')
+    );
+    expect(verificationValidator).toContain('data.documentNumberMasked is string');
+    expect(verificationValidator).not.toContain('data.maskedNumber');
+  });
+
 });
