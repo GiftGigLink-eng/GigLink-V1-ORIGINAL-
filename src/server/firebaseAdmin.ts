@@ -94,7 +94,7 @@ export function getAdminFirestore(): Firestore {
  * staging bucket until the storage rules, reviewer workflow, and retention
  * controls have been verified. Never infer or silently fall back to production.
  */
-export function getIdentityEvidenceBucket(): Bucket {
+export function getIdentityEvidenceBucket(): IdentityEvidenceBucket {
   if (getTargetProjectId() !== STAGING_FIREBASE_PROJECT_ID) {
     throw new Error('Identity evidence storage is disabled outside the explicitly selected staging Firebase project.');
   }
