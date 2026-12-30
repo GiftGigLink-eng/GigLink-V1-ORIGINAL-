@@ -5,7 +5,10 @@ import { useAuth } from '../../../context/AuthContext';
 interface ReviewQueueItem {
   verificationId: string;
   subjectUserId: string;
+  applicantName: string;
   documentType: string;
+  maskedDocumentReference: string;
+  evidenceNotes: string;
   status: 'pending' | 'verified' | 'rejected' | string;
   rejectionReason: string | null;
   trustSyncStatus: 'pending' | 'synced';
@@ -97,7 +100,11 @@ export const AdminVerificationsPage: React.FC = () => {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <div className="font-bold text-slate-900 dark:text-white">{item.documentType.replace(/_/g, ' ')}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300">Applicant: {item.applicantName || 'Applicant'}</div>
                 <div className="text-xs text-slate-500">Applicant reference: {item.subjectUserId}</div>
+                {item.maskedDocumentReference && <div className="text-xs text-slate-500">Masked document reference: {item.maskedDocumentReference}</div>}
+                {item.evidenceNotes && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-xs text-slate-600 dark:text-slate-300">Applicant notes: {item.evidenceNotes}</p>}
+                <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">No document image or official identity evidence is currently attached to this submission.</p>
                 <div className="text-xs text-slate-500">Submission: {item.verificationId}</div>
                 {item.submittedAt && <div className="flex items-center gap-1 text-xs text-slate-400"><Clock className="h-3 w-3" />{String(item.submittedAt)}</div>}
               </div>
