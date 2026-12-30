@@ -82,7 +82,7 @@ describe('Identity verification queue authorization and durable sync state', () 
     expect(queueRoute).toContain('requiresManualSyncAudit: true');
     expect(queueRoute).toContain('legacyAudit');
     expect(queueRoute).toContain("trustSyncStatus: 'unknown_legacy'");
-    expect(queueRoute).toContain("trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced'");
+    expect(queueRoute).toContain("trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : data.trustSyncStatus === 'synced' ? 'synced' : 'unknown'");
   });
   it('persists pending and synced Trust Passport states', () => {
     expect(reviewRoute).toContain("trustSyncStatus: 'pending'");
