@@ -24,14 +24,6 @@ service cloud.firestore {
       );
     }
 
-    function isVerifier() {
-      return isSignedIn() && (
-        request.auth.token.role == 'verifier' ||
-        request.auth.token.verifier == true ||
-        isAdmin()
-      );
-    }
-
     function isValidId(id) {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -426,7 +418,7 @@ service cloud.firestore {
                        (!('partnerServices' in incoming()) || hasPersona('partner') || hasSelectedPersona('partner'));
       allow update: if isValidId(passportId) && (
         // Admin or authorized Verifier can update identityVerified & calculated metrics
-        ((isAdmin() || isVerifier()) && incoming().userId == existing().userId) ||
+        (isAdmin() && incoming().userId == existing().userId) ||
         // Owner can update user-controlled fields, but CANNOT mutate identityVerified or add partner services under another identity.
         (isOwner(passportId) && isValidPassport(incoming()) &&
          incoming().userId == existing().userId &&
@@ -477,7 +469,7 @@ service cloud.firestore {
       // Updates: Applicant vs. Authorized Verifier paths
       allow update: if isSignedIn() && isValidId(verifId) && (
         // Verifier Path: MUST have verifier/admin claim, CANNOT be the subject, sets status to verified/rejected
-        (isVerifier() && request.auth.uid != existing().userId &&
+        (isAdmin() && request.auth.uid != existing().userId &&
          (incoming().status == 'verified' || incoming().status == 'rejected') &&
          incoming().verifierUid == request.auth.uid &&
          incoming().userId == existing().userId &&
