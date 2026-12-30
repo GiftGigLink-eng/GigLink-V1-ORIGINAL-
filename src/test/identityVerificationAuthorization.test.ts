@@ -58,3 +58,22 @@ describe('Identity verification reviewer authorization', () => {
     expect(reviewRoute).toContain('retry the same review to synchronize it');
   });
 });
+
+
+describe('Identity verification queue authorization and durable sync state', () => {
+  const queueRoute = server.slice(server.indexOf("app.get('/api/verifications/review-queue'"), server.indexOf("app.post('/api/verifications/review-identity'"));
+  it('requires server-derived CEO authorization for queue access', () => {
+    expect(queueRoute).toContain('verifiedUser.isCeo');
+    expect(queueRoute).toContain('CEO authorization required');
+  });
+  it('returns only minimized review metadata and never raw identity evidence', () => {
+    expect(queueRoute).toContain('verificationId: doc.id');
+    expect(queueRoute).toContain('subjectUserId: String(data.userId || \'\')');
+    expect(queueRoute).not.toContain('data.documentNumber');
+    expect(queueRoute).not.toContain('data.evidence');
+  });
+  it('persists pending and synced Trust Passport states', () => {
+    expect(reviewRoute).toContain("trustSyncStatus: 'pending'");
+    expect(reviewRoute).toContain("trustSyncStatus: 'synced'");
+  });
+});
