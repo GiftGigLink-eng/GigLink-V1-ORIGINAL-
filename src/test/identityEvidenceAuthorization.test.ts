@@ -8,11 +8,8 @@ const admin = readFileSync('src/server/firebaseAdmin.ts', 'utf8');
 
 describe('identity evidence security workflow', () => {
   it('restricts browser Storage writes to the applicant own pending record and create-only evidence object', () => {
-    expect(storageRules).toContain("request.auth.uid == userId");
-    expect(storageRules).toContain("verification().userId == userId");
-    expect(storageRules).toContain("verification().status == 'pending'");
-    expect(storageRules).toContain("allow get, list, update, delete: if false");
-    expect(storageRules).toContain('request.resource.size <= 5 * 1024 * 1024');
+    expect(storageRules).toContain('allow read, write: if false;');
+    expect(storageRules).not.toContain('allow create:');
   });
 
   it('makes verification documents immutable to client updates', () => {
@@ -31,7 +28,7 @@ describe('identity evidence security workflow', () => {
 
   it('validates evidence bytes before attaching server-trusted metadata', () => {
     const route = server.slice(
-      server.indexOf("app.post('/api/verifications/finalize-evidence'"),
+      server.indexOf("'/api/verifications/upload-evidence'"),
       server.indexOf("app.get('/api/verifications/:verificationId/evidence'")
     );
     expect(route).toContain('record.userId !== verifiedUser.uid');
