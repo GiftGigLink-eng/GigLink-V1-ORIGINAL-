@@ -71,6 +71,18 @@ describe('Identity verification queue authorization and durable sync state', () 
     expect(queueRoute).not.toMatch(/data\.documentNumber(?!Masked)/);
     expect(queueRoute).not.toMatch(/data\.evidence(?!Notes)/);
   });
+  it('reports when either active queue stream exceeds the bounded first page', () => {
+    expect(queueRoute).toContain('.limit(201).get()');
+    expect(queueRoute).toContain('pendingHasMore: pendingSnapshot.docs.length > 200');
+    expect(queueRoute).toContain('syncPendingHasMore: syncPendingSnapshot.docs.length > 200');
+  });
+  it('keeps legacy terminal reviews separate and marks their sync state unknown', () => {
+    expect(queueRoute).toContain("data.status");
+    expect(queueRoute).toContain("trustSyncStatus: 'unknown_legacy'");
+    expect(queueRoute).toContain('requiresManualSyncAudit: true');
+    expect(queueRoute).toContain('legacyAudit');
+    expect(queueRoute).not.toContain("trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : 'synced'");
+  });
   it('persists pending and synced Trust Passport states', () => {
     expect(reviewRoute).toContain("trustSyncStatus: 'pending'");
     expect(reviewRoute).toContain("trustSyncStatus: 'synced'");
