@@ -6,6 +6,7 @@ const rules = readFileSync('firestore.rules', 'utf8');
 describe('Firestore identity verification authority', () => {
   it('does not define or accept generic verifier custom claims', () => {
     expect(rules).not.toContain('function isVerifier()');
+    expect(rules).not.toContain('isVerifier()');
     expect(rules).not.toContain("request.auth.token.role == 'verifier'");
     expect(rules).not.toContain('request.auth.token.verifier == true');
   });
