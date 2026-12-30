@@ -1834,13 +1834,13 @@ async function startServer() {
       const verifications = adminDb.collection('verifications');
       const pageSize = 50;
       const rawCursor = typeof req.query.cursor === 'string' ? req.query.cursor : '';
-      let cursorState: { pending?: string; sync?: string } = {};
+      let cursorState: { pending?: string | null; sync?: string | null } = {};
       if (rawCursor) {
         try {
           const decoded = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'));
           if (!decoded || typeof decoded !== 'object' ||
-              (decoded.pending !== undefined && (typeof decoded.pending !== 'string' || decoded.pending.length > 150)) ||
-              (decoded.sync !== undefined && (typeof decoded.sync !== 'string' || decoded.sync.length > 150))) {
+              (decoded.pending !== undefined && decoded.pending !== null && (typeof decoded.pending !== 'string' || decoded.pending.length > 150)) ||
+              (decoded.sync !== undefined && decoded.sync !== null && (typeof decoded.sync !== 'string' || decoded.sync.length > 150))) {
             throw new Error('Invalid cursor shape');
           }
           cursorState = decoded;
@@ -1850,6 +1850,7 @@ async function startServer() {
       }
 
       const loadStream = async (statusField: string, statusValue: string, cursorId?: string) => {
+        if (cursorId === null) return { docs: [] };
         let query: any = verifications.where(statusField, '==', statusValue)
           .orderBy(FieldPath.documentId());
         if (cursorId) {
@@ -1867,10 +1868,10 @@ async function startServer() {
       const pendingDocs = pendingSnapshot.docs.slice(0, pageSize);
       const syncPendingDocs = syncPendingSnapshot.docs.slice(0, pageSize);
       const nextCursorState = {
-        pending: pendingSnapshot.docs.length > pageSize ? pendingDocs[pendingDocs.length - 1]?.id : undefined,
-        sync: syncPendingSnapshot.docs.length > pageSize ? syncPendingDocs[syncPendingDocs.length - 1]?.id : undefined,
+        pending: pendingSnapshot.docs.length > pageSize ? pendingDocs[pendingDocs.length - 1]?.id : null,
+        sync: syncPendingSnapshot.docs.length > pageSize ? syncPendingDocs[syncPendingDocs.length - 1]?.id : null,
       };
-      const hasMore = Boolean(nextCursorState.pending || nextCursorState.sync);
+      const hasMore = nextCursorState.pending !== null || nextCursorState.sync !== null;
       const nextCursor = hasMore ? Buffer.from(JSON.stringify(nextCursorState)).toString('base64url') : null;
 
       const uniqueDocs = new Map<string, any>();
