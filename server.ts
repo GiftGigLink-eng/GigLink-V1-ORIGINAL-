@@ -670,6 +670,10 @@ async function startServer() {
   app.post('/api/contracts/:contractId/acceptance', requirePaymentAuth, async (req: Request, res: Response) => {
     try {
       const callerUid = ((req as any).authenticatedUser as VerifiedPaymentUser).uid;
+      const callerProfile = await getAdminFirestore().collection('users').doc(callerUid).get();
+      if (!callerProfile.exists || callerProfile.data()?.primaryPersona !== 'partner') {
+        return res.status(403).json({ error: 'Forbidden: Only accounts with the immutable Partner identity can submit final handover.' });
+      }
       const contractId = typeof req.params.contractId === 'string' ? req.params.contractId.trim() : '';
       const signedName = typeof req.body?.signedName === 'string' ? req.body.signedName.trim().slice(0, 120) : '';
       if (!contractId) return res.status(400).json({ error: 'A contract ID is required.' });
@@ -1586,6 +1590,13 @@ async function startServer() {
         bankCode,
         accountName,
       } = req.body || {};
+
+      // Payout accounts are available only to verified Partner identities.
+      // Read the immutable persona from the server-owned profile, never request data.
+      const callerProfile = await getAdminFirestore().collection('users').doc(callerUid).get();
+      if (!callerProfile.exists || callerProfile.data()?.primaryPersona !== 'partner') {
+        return res.status(403).json({ error: 'Forbidden: Only accounts with the immutable Partner identity can configure a payout account.' });
+      }
 
       // Invariant: One partner cannot assign another partner's payout account
       if (userId && userId !== callerUid) {
