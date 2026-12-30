@@ -14,10 +14,11 @@ describe('Admin identity verification page', () => {
     expect(page).toContain('No document image or official identity evidence');
   });
 
-  it('submits decisions through the AuthContext server review method', () => {
+  it('submits only permitted rejection decisions through the AuthContext server review method', () => {
     expect(page).toContain('reviewIdentityVerification(');
-    expect(page).toContain("review(item, 'verified')");
     expect(page).toContain("review(item, 'rejected')");
+    expect(page).toContain('Approval unavailable until secure identity evidence is attached and reviewable.');
+    expect(page).not.toContain("review(item, 'verified')");
   });
 
   it('appends cursor pages without duplicating existing review records', () => {
