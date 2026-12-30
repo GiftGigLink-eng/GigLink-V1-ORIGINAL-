@@ -16,7 +16,9 @@ describe('Firestore identity verification authority', () => {
       rules.indexOf('match /verifications/{verifId}'),
       rules.indexOf('match /organizations/{orgId}')
     );
-    expect(verificationBlock).toContain('(isAdmin() && request.auth.uid != existing().userId');
+    expect(verificationBlock).toContain('Review decisions are server-only');
+    expect(verificationBlock).not.toContain('allow update: if isAdmin()');
+    expect(verificationBlock).not.toContain('(isAdmin() && request.auth.uid != existing().userId');
     expect(verificationBlock).not.toContain('isVerifier()');
   });
 
