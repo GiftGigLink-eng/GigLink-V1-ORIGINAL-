@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - main
+      - delivery-2/end-to-end-marketplace
   workflow_dispatch:
 
 permissions:
@@ -38,7 +39,7 @@ jobs:
         run: bun run lint
 
       - name: Isolated unit tests
-        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts src/test/payoutReconciliation.test.ts src/test/contractPartyAuthorization.test.ts src/test/refundReference.test.ts src/test/otpDisabled.test.ts src/test/firestorePersonaRules.test.ts src/test/firebaseAdminTarget.test.ts src/test/disputeSettlementFailClosed.test.ts src/test/proposalAcceptanceAtomicity.test.ts
+        run: bunx vitest run src/test/transcript.test.ts src/test/authHydration.test.ts src/test/personaMapping.test.ts src/test/organizationAuthorization.test.ts src/test/payoutReconciliation.test.ts src/test/contractPartyAuthorization.test.ts src/test/refundReference.test.ts src/test/otpDisabled.test.ts src/test/firestorePersonaRules.test.ts src/test/firebaseAdminTarget.test.ts src/test/disputeSettlementFailClosed.test.ts src/test/proposalAcceptanceAtomicity.test.ts src/test/identityReviewConsistency.test.ts src/test/identityVerificationAuthorization.test.ts src/test/identityReviewClientResponse.test.ts src/test/adminIdentityVerificationPage.test.ts
 
       - name: Firestore identity authorization emulator tests
         run: bunx firebase-tools emulators:exec --project giglink-identity-rules-test --only firestore "bunx vitest run src/test/firestoreIdentityAuthorization.emulator.test.ts"
