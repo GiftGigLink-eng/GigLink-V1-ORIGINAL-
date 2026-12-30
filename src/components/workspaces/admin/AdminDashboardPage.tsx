@@ -27,10 +27,32 @@ export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { showSuccess, showError } = useToast();
 
-  const [pendingKycCount, setPendingKycCount] = useState<number>(3);
+  const [pendingKycCount, setPendingKycCount] = useState<number>(0);
   const [pendingProofsCount, setPendingProofsCount] = useState<number>(5);
   const [verifiedPassportsCount, setVerifiedPassportsCount] = useState<number>(142);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadIdentityQueueCount = async () => {
+      if (!user) return;
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch('/api/verifications/review-queue', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active && Array.isArray(data.requests)) {
+          setPendingKycCount(data.requests.filter((item: any) => item.status === 'pending').length);
+        }
+      } catch (error) {
+        console.warn('[AdminDashboard] Identity queue count unavailable:', error);
+      }
+    };
+    void loadIdentityQueueCount();
+    return () => { active = false; };
+  }, [user]);
 
   // Invariant verification state
   const rulesSha256 = '667e03431c26c17293ad78bff2c87a385e093fe3b6c902bd0d57f529a43500ce';
@@ -198,90 +220,16 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* 4. Active Adjudication Queue Previews */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* KYC Adjudication Queue */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Pending Identity Queue
-              </h2>
-            </div>
-            <Link
-              to="/admin/verifications"
-              className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1"
-            >
-              <span>View All</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+        {/* Identity queue counts come from the server-authorized endpoint above. */}
+        <div className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Identity review queue</h2>
           </div>
-
-          <div className="space-y-3">
-            {[
-              {
-                id: 'kyc-1',
-                name: 'Sofia Chen',
-                email: 'schen@dev.io',
-                docType: 'Passport (ID-4892)',
-                country: 'Singapore',
-                submitted: '10 mins ago',
-              },
-              {
-                id: 'kyc-2',
-                name: 'Mateo Rossi',
-                email: 'mrossi@studio.it',
-                docType: 'National ID (IT-9102)',
-                country: 'Italy',
-                submitted: '45 mins ago',
-              },
-              {
-                id: 'kyc-3',
-                name: 'Jordan Taylor',
-                email: 'jtaylor@cloud.ca',
-                docType: "Driver's License (CA-1029)",
-                country: 'Canada',
-                submitted: '2 hours ago',
-              },
-            ].map((item) => (
-              <div
-                key={item.id}
-                className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="font-bold text-xs text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>{item.name}</span>
-                    <span className="text-[10px] text-slate-400">({item.country})</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {item.docType} • Submitted {item.submitted}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      showSuccess(`Approved identity for ${item.name}`);
-                      setPendingKycCount((prev) => Math.max(0, prev - 1));
-                    }}
-                    className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 transition-colors"
-                    title="Approve verification"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      showError(`Rejected claim for ${item.name}`);
-                      setPendingKycCount((prev) => Math.max(0, prev - 1));
-                    }}
-                    className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors"
-                    title="Reject verification"
-                  >
-                    <XCircle className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Identity submissions are reviewed only in the server-authorized queue. This dashboard does not simulate approval or rejection.</p>
+          <Link to="/admin/verifications" className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline">
+            Open secure identity queue <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
         {/* Project Proof Audit Queue */}
