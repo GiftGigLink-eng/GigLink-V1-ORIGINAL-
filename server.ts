@@ -2000,6 +2000,7 @@ async function startServer() {
           documentType: String(data.documentType || 'unknown'),
           maskedDocumentReference: typeof data.documentNumberMasked === 'string' ? data.documentNumberMasked : '',
           evidenceNotes: typeof data.evidenceNotes === 'string' ? data.evidenceNotes : '',
+          evidenceAvailable: data.evidenceVerified === true,
           status: String(data.status || 'unknown'),
           rejectionReason: typeof data.rejectionReason === 'string' ? data.rejectionReason : null,
           trustSyncStatus: data.trustSyncStatus === 'pending' ? 'pending' : data.trustSyncStatus === 'synced' ? 'synced' : 'unknown',
