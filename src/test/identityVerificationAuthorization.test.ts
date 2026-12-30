@@ -1,0 +1,24 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const server = readFileSync('server.ts', 'utf8');
+const reviewRoute = server.slice(
+  server.indexOf("app.post('/api/verifications/review-identity'"),
+  server.indexOf('// In-memory rate limiting for IL AI endpoints')
+);
+
+describe('Identity verification reviewer authorization', () => {
+  it('requires the server-derived platform-owner authorization', () => {
+    expect(reviewRoute).toContain('const isPrivilegedVerifier = verifiedUser.isCeo;');
+  });
+
+  it('does not grant reviewer access from generic token role or verifier claims', () => {
+    expect(reviewRoute).not.toContain('verifiedUser.claims?.role');
+    expect(reviewRoute).not.toContain('verifiedUser.claims?.admin');
+    expect(reviewRoute).not.toContain('verifiedUser.claims?.verifier');
+  });
+
+  it('prevents self-review', () => {
+    expect(reviewRoute).toContain('verifiedUser.uid === subjectUserId');
+  });
+});
