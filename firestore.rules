@@ -465,24 +465,17 @@ service cloud.firestore {
                        (!('reviewedAt' in incoming()) || incoming().reviewedAt == null) &&
                        (!('rejectionReason' in incoming()) || incoming().rejectionReason == null);
 
-      // Updates: Applicant vs. Authorized Verifier paths
-      allow update: if isSignedIn() && isValidId(verifId) && (
-        // Verifier Path: MUST have verifier/admin claim, CANNOT be the subject, sets status to verified/rejected
-        (isAdmin() && request.auth.uid != existing().userId &&
-         (incoming().status == 'verified' || incoming().status == 'rejected') &&
-         incoming().verifierUid == request.auth.uid &&
-         incoming().userId == existing().userId &&
-         incoming().submittedAt == existing().submittedAt)
-        ||
-        // Applicant Path: Cannot change status, verifierUid, reviewedAt, or rejectionReason
-        (existing().userId == request.auth.uid &&
-         incoming().userId == existing().userId &&
-         incoming().status == existing().status &&
-         incoming().verifierUid == existing().verifierUid &&
-         incoming().reviewedAt == existing().reviewedAt &&
-         incoming().rejectionReason == existing().rejectionReason &&
-         incoming().submittedAt == existing().submittedAt)
-      );
+      // Review decisions are server-only (Firebase Admin SDK bypasses client rules).
+      // Even users with an admin custom claim must use the server-authorized review endpoint.
+      // Applicant updates may not change review state or reviewer-controlled fields.
+      allow update: if isSignedIn() && isValidId(verifId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().status == existing().status &&
+        incoming().verifierUid == existing().verifierUid &&
+        incoming().reviewedAt == existing().reviewedAt &&
+        incoming().rejectionReason == existing().rejectionReason &&
+        incoming().submittedAt == existing().submittedAt;
     }
 
     // ==========================================
