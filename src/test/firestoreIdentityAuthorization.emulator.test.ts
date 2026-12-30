@@ -95,4 +95,13 @@ describe('Firestore identity and Trust Passport authorization (emulator)', () =>
       status: 'verified',
     }));
   });
+
+  it('denies admin-claim clients from changing the verification review outcome directly', async () => {
+    const db = env.authenticatedContext('reviewer_user', { admin: true, role: 'admin' }).firestore();
+    await assertFails(updateDoc(doc(db, 'verifications', 'verification_1'), {
+      status: 'verified',
+      verifierUid: 'reviewer_user',
+      reviewedAt: '2026-12-30T00:01:00.000Z',
+    }));
+  });
 });
