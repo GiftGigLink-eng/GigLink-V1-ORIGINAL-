@@ -224,7 +224,8 @@ export async function recomputeAndSyncPublicTrustPassport(
       }
     }
   } catch (err) {
-    console.warn('[ServerTrustScore] Verifications query notice:', err);
+    console.error('[ServerTrustScore] Authoritative verification evidence query failed.', err);
+    throw new Error('Trust Passport sync aborted: authoritative verification evidence is unavailable.');
   }
 
   // B. Official Claimed Verifiable Credentials
@@ -247,7 +248,8 @@ export async function recomputeAndSyncPublicTrustPassport(
       }
     }
   } catch (err) {
-    console.warn('[ServerTrustScore] Credentials query notice:', err);
+    console.error('[ServerTrustScore] Authoritative credential evidence query failed.', err);
+    throw new Error('Trust Passport sync aborted: authoritative credential evidence is unavailable.');
   }
 
   // C. Immutable Platform Project Proofs
@@ -276,7 +278,8 @@ export async function recomputeAndSyncPublicTrustPassport(
       }
     }
   } catch (err) {
-    console.warn('[ServerTrustScore] ProjectProofs query notice:', err);
+    console.error('[ServerTrustScore] Authoritative project proof query failed.', err);
+    throw new Error('Trust Passport sync aborted: authoritative project proof evidence is unavailable.');
   }
 
   // 4. Validate and sanitize inputs against authoritative evidence
