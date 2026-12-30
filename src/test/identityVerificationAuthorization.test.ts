@@ -68,8 +68,8 @@ describe('Identity verification queue authorization and durable sync state', () 
   it('returns only minimized review metadata and never raw identity evidence', () => {
     expect(queueRoute).toContain('verificationId: doc.id');
     expect(queueRoute).toContain("subjectUserId: String(data.userId || '')");
-    expect(queueRoute).not.toMatch(/data\\.documentNumber(?!Masked)/);
-    expect(queueRoute).not.toMatch(/data\\.evidence(?!Notes)/);
+    expect(queueRoute).not.toMatch(/data\.documentNumber(?!Masked)/);
+    expect(queueRoute).not.toMatch(/data\.evidence(?!Notes)/);
   });
   it('persists pending and synced Trust Passport states', () => {
     expect(reviewRoute).toContain("trustSyncStatus: 'pending'");
