@@ -35,6 +35,12 @@ describe('Identity verification reviewer authorization', () => {
     expect(reviewRoute).toContain('transaction.update(subjectUserRef');
   });
 
+  it('blocks new approvals while submissions have no independently verified identity evidence', () => {
+    expect(reviewRoute).toContain("if (status === 'verified')");
+    expect(reviewRoute).toContain('Approval is unavailable because this submission has no independently verified identity evidence.');
+    expect(reviewRoute).toContain('Existing exact-decision retries remain allowed.');
+  });
+
   it('requires a bounded rejection reason for rejected requests', () => {
     expect(reviewRoute).toContain("status === 'rejected'");
     expect(reviewRoute).toContain('normalizedRejectionReason.length > 1000');
