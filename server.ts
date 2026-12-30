@@ -1855,7 +1855,7 @@ async function startServer() {
         loadStream('status', 'pending', cursorState.pending),
         loadStream('trustSyncStatus', 'pending', cursorState.sync),
       ]);
-      if (pendingSnapshot.invalidCursor || syncPendingSnapshot.invalidCursor) {
+      if (('invalidCursor' in pendingSnapshot && pendingSnapshot.invalidCursor) || ('invalidCursor' in syncPendingSnapshot && syncPendingSnapshot.invalidCursor)) {
         return res.status(400).json({ error: 'Review queue cursor is no longer valid. Refresh the queue and try again.' });
       }
 
