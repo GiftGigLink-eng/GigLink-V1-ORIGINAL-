@@ -7,7 +7,7 @@ const firestoreRules = readFileSync('firestore.rules', 'utf8');
 const admin = readFileSync('src/server/firebaseAdmin.ts', 'utf8');
 
 describe('identity evidence security workflow', () => {
-  it('restricts browser Storage writes to the applicant own pending record and create-only evidence object', () => {
+  it('denies every direct browser Storage read and write', () => {
     expect(storageRules).toContain('allow read, write: if false;');
     expect(storageRules).not.toContain('allow create:');
   });
