@@ -18,7 +18,8 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, setDoc, deleteDoc, onSnapshot, getDoc, runTransaction, writeBatch } from 'firebase/firestore';
-import { auth, db } from '../config/firebase';
+import { getStorage, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { app, auth, db } from '../config/firebase';
 import {
   UserProfile,
   UserPersona,
@@ -1018,12 +1019,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const submitIdentityVerification = async (
     documentType: IdentityDocumentType,
     documentNumberMasked: string,
-    evidenceNotes?: string
+    evidenceNotes: string | undefined,
+    evidenceFile: File
   ) => {
     if (!user) throw new Error('User must be authenticated.');
+    if (app.options.projectId !== 'giglink-staging-44148' ||
+        app.options.storageBucket !== 'giglink-staging-44148.firebasestorage.app') {
+      throw new Error('Secure identity evidence upload is currently enabled only for the explicitly configured GigLink staging Storage bucket.');
+    }
+    if (!evidenceFile || evidenceFile.size <= 0 || evidenceFile.size > 5 * 1024 * 1024) {
+      throw new Error('Choose an identity document file between 1 byte and 5 MiB.');
+    }
+    if (!['image/jpeg', 'image/png', 'application/pdf'].includes(evidenceFile.type)) {
+      throw new Error('Only JPEG, PNG, or PDF identity documents are accepted.');
+    }
+
     const verifId = `verif_id_${user.uid}_${Date.now()}`;
     const verifRef = doc(db, 'verifications', verifId);
-
     const submission: IdentityVerificationSubmission = {
       verificationId: verifId,
       userId: user.uid,
@@ -1038,8 +1050,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       await setDoc(verifRef, submission);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `verifications/${verifId}`);
+      const objectPath = `identityEvidence/${user.uid}/${verifId}/document`;
+      await uploadBytes(storageRef(getStorage(app), objectPath), evidenceFile, {
+        contentType: evidenceFile.type,
+        customMetadata: { verificationId: verifId },
+      });
+      const idToken = await user.getIdToken();
+      const response = await fetch('/api/verifications/finalize-evidence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ verificationId: verifId }),
+      });
+      const responseData = await response.json().catch(() => ({}));
+      if (!response.ok || responseData.evidenceAttached !== true) {
+        throw new Error(responseData.error || 'The uploaded file could not be validated and attached.');
+      }
+    } catch (err: any) {
+      console.error('[submitIdentityVerification] Evidence submission failed:', err?.message || 'unknown error');
+      throw new Error(err?.message || 'Failed to submit identity evidence. No approval is possible until evidence is securely attached and validated.');
     }
   };
 
