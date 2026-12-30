@@ -1,33 +1,8 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Identity evidence is write-once by the owning applicant. Reads, overwrites,
-    // and deletes are server-only; the server streams evidence after CEO auth.
-    match /identityEvidence/{userId}/{verificationId}/document {
-      function verificationPath() {
-        return /databases/(default)/documents/verifications/$(verificationId);
-      }
-      function verificationExists() {
-        return firestore.exists(verificationPath());
-      }
-      function verification() {
-        return firestore.get(verificationPath()).data;
-      }
-
-      allow create: if request.auth != null
-        && request.auth.uid == userId
-        && verificationExists()
-        && verification().userId == userId
-        && verification().status == 'pending'
-        && !('evidenceObjectPath' in verification())
-        && request.resource.size > 0
-        && request.resource.size <= 5 * 1024 * 1024
-        && request.resource.contentType in ['image/jpeg', 'image/png', 'application/pdf'];
-
-      allow get, list, update, delete: if false;
-    }
-
-    // Deny every other object path by default.
+    // Identity evidence is written and read only by the authenticated server
+    // through dedicated, audited endpoints. No browser SDK access is permitted.
     match /{allPaths=**} {
       allow read, write: if false;
     }
