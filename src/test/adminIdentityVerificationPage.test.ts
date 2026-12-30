@@ -11,14 +11,18 @@ describe('Admin identity verification page', () => {
     expect(page).not.toContain('setClaims');
     expect(page).toContain('maskedDocumentReference');
     expect(page).toContain('evidenceNotes');
-    expect(page).toContain('No document image or official identity evidence');
+    expect(page).toContain('No validated identity evidence is attached');
+    expect(page).toContain('evidenceAvailable');
+    expect(page).toContain('/evidence');
+    expect(page).toContain('Download private evidence');
   });
 
   it('submits only permitted rejection decisions through the AuthContext server review method', () => {
     expect(page).toContain('reviewIdentityVerification(');
     expect(page).toContain("review(item, 'rejected')");
-    expect(page).toContain('Approval unavailable until secure identity evidence is attached and reviewable.');
-    expect(page).not.toContain("review(item, 'verified')");
+    expect(page).toContain('Approval unavailable until secure identity evidence is attached and validated.');
+    expect(page).toContain("review(item, 'verified')");
+    expect(page).toContain('Approve after inspection');
   });
 
   it('appends cursor pages without duplicating existing review records', () => {
