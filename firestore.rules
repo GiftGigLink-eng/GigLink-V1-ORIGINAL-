@@ -370,7 +370,7 @@ service cloud.firestore {
     // 1. Users Collection (Private Account Information)
     // ==========================================
     match /users/{userId} {
-      allow get: if isOwner(userId) || isVerifier() || isAdmin();
+      allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
       allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) &&
                        !('primaryPersona' in incoming()) &&
@@ -453,7 +453,6 @@ service cloud.firestore {
       allow get, list: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         resource.data.verifierUid == request.auth.uid ||
-        isVerifier() ||
         isAdmin()
       );
 
