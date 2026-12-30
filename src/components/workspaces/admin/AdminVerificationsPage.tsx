@@ -25,6 +25,7 @@ export const AdminVerificationsPage: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [inspectedEvidenceIds, setInspectedEvidenceIds] = useState<string[]>([]);
 
   const loadQueue = useCallback(async (cursor?: string, append = false) => {
     if (!user) {
@@ -99,7 +100,7 @@ export const AdminVerificationsPage: React.FC = () => {
     setError(null);
     setNotice(null);
     try {
-      const result = await reviewIdentityVerification(item.verificationId, item.subjectUserId, decision, reason);
+      const result = await reviewIdentityVerification(item.verificationId, item.subjectUserId, decision, reason, decision === 'verified' && inspectedEvidenceIds.includes(item.verificationId));
       setNotice(result.trustSyncPending
         ? 'The review is saved. Trust Passport synchronization remains pending; use Retry sync on this item.'
         : 'Review completed and Trust Passport synchronized.');
@@ -159,7 +160,8 @@ export const AdminVerificationsPage: React.FC = () => {
               {pending ? <>
                 {item.evidenceAvailable ? <>
                   <button type="button" disabled={!!busyId} onClick={() => void downloadEvidence(item)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50"><Download className="h-3.5 w-3.5" />Download private evidence</button>
-                  <button type="button" disabled={!!busyId} onClick={() => void review(item, 'verified')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve after inspection</button>
+                  <button type="button" disabled={!!busyId} onClick={() => setInspectedEvidenceIds((current) => current.includes(item.verificationId) ? current : [...current, item.verificationId])} className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-800 disabled:opacity-50">{inspectedEvidenceIds.includes(item.verificationId) ? 'Inspection confirmed' : 'I inspected this document'}</button>
+                  <button type="button" disabled={!!busyId || !inspectedEvidenceIds.includes(item.verificationId)} onClick={() => void review(item, 'verified')} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve after inspection</button>
                 </> : <span className="self-center text-xs font-semibold text-amber-700 dark:text-amber-300">Approval unavailable until secure identity evidence is attached and validated.</span>}
                 <button type="button" disabled={!!busyId} onClick={() => void review(item, 'rejected')} className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
               </> : syncPending ? <button type="button" disabled={!!busyId} onClick={() => void review(item, item.status as 'verified' | 'rejected')} className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5" />Retry sync</button> : <span className="text-xs text-emerald-600">Review and synchronization complete</span>}
