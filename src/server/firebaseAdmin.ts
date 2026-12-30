@@ -12,7 +12,7 @@
 import { getApps, initializeApp, App } from 'firebase-admin/app';
 import { getFirestore, Firestore } from 'firebase-admin/firestore';
 import { getAuth, Auth } from 'firebase-admin/auth';
-import { getStorage, Bucket } from 'firebase-admin/storage';
+import { getStorage } from 'firebase-admin/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const STAGING_FIREBASE_PROJECT_ID = 'giglink-staging-44148';
@@ -48,7 +48,8 @@ export function getTargetProjectId(): string {
 let adminApp: App | null = null;
 let adminDb: Firestore | null = null;
 let adminAuth: Auth | null = null;
-let identityEvidenceBucket: Bucket | null = null;
+type IdentityEvidenceBucket = ReturnType<ReturnType<typeof getStorage>['bucket']>;
+let identityEvidenceBucket: IdentityEvidenceBucket | null = null;
 
 export function getAdminApp(): App {
   if (!adminApp) {
