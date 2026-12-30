@@ -11,7 +11,7 @@ interface ReviewQueueItem {
   evidenceNotes: string;
   status: 'pending' | 'verified' | 'rejected' | string;
   rejectionReason: string | null;
-  trustSyncStatus: 'pending' | 'synced';
+  trustSyncStatus: 'pending' | 'synced' | 'unknown';
   submittedAt: string | null;
 }
 
