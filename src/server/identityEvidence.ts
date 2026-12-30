@@ -35,3 +35,10 @@ export function validateIdentityEvidenceBytes(
     ? { valid: true }
     : { valid: false, reason: 'File contents do not match the declared identity evidence type.' };
 }
+
+export const IDENTITY_EVIDENCE_RETENTION_DAYS = 90;
+
+export function identityEvidenceRetentionDeadline(reviewedAt: Date): string {
+  const deadline = new Date(reviewedAt.getTime() + IDENTITY_EVIDENCE_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+  return deadline.toISOString();
+}
