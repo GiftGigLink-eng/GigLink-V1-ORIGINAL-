@@ -39,6 +39,8 @@ describe('Identity verification reviewer authorization', () => {
     expect(reviewRoute).toContain("if (status === 'verified')");
     expect(reviewRoute).toContain('Approval is unavailable until independently validated identity evidence is securely attached.');
     expect(reviewRoute).toContain('verification.evidenceVerified !== true');
+    expect(reviewRoute).toContain('evidenceInspected !== true');
+    expect(reviewRoute).toContain('evidenceInspectedBy: verifiedUser.uid');
     expect(reviewRoute).toContain('identityEvidenceObjectPath(subjectUserId, verificationId)');
     expect(reviewRoute).toContain('Existing exact-decision retries remain allowed.');
   });
